@@ -1,5 +1,17 @@
 package com.brem.lite
 
 import android.app.Application
+import androidx.room.Room
+import com.brem.lite.data.local.BremDatabase
 
-class BremLiteApplication : Application()
+class BremLiteApplication : Application() {
+    val database: BremDatabase by lazy {
+        Room.databaseBuilder(
+            applicationContext,
+            BremDatabase::class.java,
+            "brem-lite.db"
+        )
+            .addMigrations(BremDatabase.MIGRATION_1_2)
+            .build()
+    }
+}

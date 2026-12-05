@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { isValidInviteToken, isValidPassword, sha256Hex } from "../_shared/invite_security.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -8,10 +9,6 @@ const cors = {
 };
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: cors });
-const sha256 = async (value: string) => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
-};
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -25,11 +22,11 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json(400, { error: "Invalid request body." }); }
   const token = body.token ?? "";
   const password = body.password ?? "";
-  if (!/^[a-f0-9]{64}$/.test(token)) return json(400, { error: "Invitation link is invalid." });
-  if (password.length < 8 || password.length > 128) return json(400, { error: "Password must contain at least 8 characters." });
+  if (!isValidInviteToken(token)) return json(400, { error: "Invitation link is invalid." });
+  if (!isValidPassword(password)) return json(400, { error: "Password must contain at least 8 characters." });
 
   const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
-  const tokenHash = await sha256(token);
+  const tokenHash = await sha256Hex(token);
   const { data: invite, error: inviteError } = await admin.from("brem_customer_invites")
     .select("id, customer_id, status, expires_at, brem_customers(id, customer_code, auth_user_id)")
     .eq("token_hash", tokenHash)

@@ -15,6 +15,8 @@ interface CustomerDao {
     suspend fun findById(customerId: Long): CustomerEntity?
     @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
     suspend fun findByPhone(phone: String): CustomerEntity?
+    @Query("UPDATE customers SET cloudCustomerId = :cloudId, customerCode = :code, inviteUrl = :url WHERE id = :customerId")
+    suspend fun updateCloudDetails(customerId: Long, cloudId: String, code: String, url: String): Int
 }
 
 @Dao
@@ -72,7 +74,7 @@ interface RepaymentDao {
 
 @Database(
     entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class BremDatabase : RoomDatabase() {
@@ -110,6 +112,14 @@ abstract class BremDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE customers ADD COLUMN nidaNumber TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE loans ADD COLUMN serviceProviderPhone TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE customers ADD COLUMN cloudCustomerId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE customers ADD COLUMN customerCode TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE customers ADD COLUMN inviteUrl TEXT NOT NULL DEFAULT ''")
             }
         }
     }

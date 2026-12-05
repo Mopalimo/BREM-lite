@@ -1,0 +1,309 @@
+package com.brem.lite.data.cloud
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import com.brem.lite.BuildConfig
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class BremCloudSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val expiresAtEpochSeconds: Long,
+    val userId: String,
+    val email: String?
+)
+
+class BremCloudException(message: String, val httpCode: Int? = null) : Exception(message)
+
+/**
+ * Small REST client for Supabase Auth and BREM Edge Functions.
+ * Only the publishable key is placed in the Android app. The service-role secret stays
+ * exclusively in Supabase Edge Function secrets.
+ */
+class BremCloudClient(context: Context) {
+    private val appContext = context.applicationContext
+    private val http = OkHttpClient()
+    private val vault = SessionVault(appContext)
+    private val baseUrl = BuildConfig.BREM_SUPABASE_URL.trimEnd('/')
+    private val publishableKey = BuildConfig.BREM_SUPABASE_PUBLISHABLE_KEY
+    private val jsonType = "application/json; charset=utf-8".toMediaType()
+
+    val isConfigured: Boolean
+        get() = baseUrl.startsWith("https://") && publishableKey.isNotBlank()
+
+    suspend fun registerLender(email: String, password: String, fullName: String): JSONObject {
+        requireConfigured()
+        require(email.contains("@")) { "Weka email sahihi." }
+        require(password.length >= 8) { "Password lazima iwe na angalau herufi 8." }
+        require(fullName.trim().length >= 2) { "Weka jina lako kamili." }
+        val result = request(
+            method = "POST",
+            path = "/auth/v1/signup",
+            body = JSONObject()
+                .put("email", email.trim())
+                .put("password", password)
+                .put("data", JSONObject().put("full_name", fullName.trim()))
+        )
+        saveSessionIfPresent(result)
+        return result
+    }
+
+    suspend fun signInLender(email: String, password: String): BremCloudSession {
+        requireConfigured()
+        val result = request(
+            method = "POST",
+            path = "/auth/v1/token?grant_type=password",
+            body = JSONObject().put("email", email.trim()).put("password", password)
+        )
+        return saveSession(result)
+    }
+
+    suspend fun signInCustomer(customerCode: String, password: String): BremCloudSession {
+        requireConfigured()
+        val code = customerCode.trim().uppercase()
+        require(code.matches(Regex("BRM-[A-F0-9]{8}"))) { "Weka Customer ID sahihi ya BREM." }
+        val internalEmail = code.lowercase() + "@accounts.brem.invalid"
+        val result = request(
+            method = "POST",
+            path = "/auth/v1/token?grant_type=password",
+            body = JSONObject().put("email", internalEmail).put("password", password)
+        )
+        return saveSession(result)
+    }
+
+    suspend fun activateCustomerInvite(token: String, password: String): Pair<String, BremCloudSession> {
+        requireConfigured()
+        require(token.matches(Regex("[a-f0-9]{64}"))) { "Link ya mwaliko si sahihi." }
+        require(password.length >= 8) { "Password iwe na angalau herufi 8." }
+        val activated = request(
+            method = "POST",
+            path = "/functions/v1/accept-customer-invite",
+            body = JSONObject().put("token", token).put("password", password)
+        )
+        val customerCode = activated.optString("customer_code")
+        if (customerCode.isBlank()) throw BremCloudException("Akaunti haikufunguliwa. Jaribu tena.")
+        // If sign-in fails after activation, the customer can still sign in manually with ID/password.
+        return customerCode to signInCustomer(customerCode, password)
+    }
+
+    suspend fun createCustomerInvite(fullName: String, phone: String): JSONObject {
+        val session = requireSession()
+        return request(
+            method = "POST",
+            path = "/functions/v1/create-customer-invite",
+            body = JSONObject().put("full_name", fullName.trim()).put("phone", phone.trim()),
+            accessToken = session.accessToken
+        )
+    }
+
+    suspend fun createLoanOffer(
+        cloudCustomerId: String,
+        principalMinor: Long,
+        monthlyInterestBasisPoints: Int,
+        termValue: Int,
+        termUnit: String,
+        serviceProviderPhone: String,
+        notes: String
+    ): JSONObject {
+        val session = requireSession()
+        return request(
+            method = "POST",
+            path = "/functions/v1/create-loan-offer",
+            body = JSONObject()
+                .put("customer_id", cloudCustomerId)
+                .put("principal_minor", principalMinor)
+                .put("monthly_interest_basis_points", monthlyInterestBasisPoints)
+                .put("term_value", termValue)
+                .put("term_unit", termUnit)
+                .put("service_provider_phone", serviceProviderPhone)
+                .put("notes", notes),
+            accessToken = session.accessToken
+        )
+    }
+
+    suspend fun respondToLoanOffer(loanId: String, accept: Boolean, note: String = ""): JSONObject {
+        val session = requireSession()
+        return request(
+            method = "POST",
+            path = "/functions/v1/respond-loan-offer",
+            body = JSONObject()
+                .put("loan_id", loanId)
+                .put("decision", if (accept) "ACCEPT" else "DECLINE")
+                .put("note", note),
+            accessToken = session.accessToken
+        )
+    }
+
+    suspend fun currentUser(): JSONObject {
+        val session = requireSession()
+        return request("GET", "/auth/v1/user", accessToken = session.accessToken)
+    }
+
+    suspend fun refreshSessionIfNeeded(): BremCloudSession? {
+        val saved = vault.read() ?: return null
+        val expiry = saved.optLong("expires_at", 0L)
+        if (expiry > System.currentTimeMillis() / 1000 + 60) return sessionFrom(saved)
+        val refresh = saved.optString("refresh_token")
+        if (refresh.isBlank()) {
+            vault.clear()
+            return null
+        }
+        return try {
+            val refreshed = request(
+                method = "POST",
+                path = "/auth/v1/token?grant_type=refresh_token",
+                body = JSONObject().put("refresh_token", refresh)
+            )
+            saveSession(refreshed)
+        } catch (_: Exception) {
+            vault.clear()
+            null
+        }
+    }
+
+    suspend fun signOut() {
+        val session = vault.read()
+        if (session != null) {
+            runCatching {
+                request("POST", "/auth/v1/logout", accessToken = session.optString("access_token"))
+            }
+        }
+        vault.clear()
+    }
+
+    private suspend fun requireSession(): BremCloudSession =
+        refreshSessionIfNeeded() ?: throw BremCloudException("Ingia kwanza kwenye akaunti yako ya BREM.")
+
+    private fun requireConfigured() {
+        if (!isConfigured) throw BremCloudException(
+            "BREM Cloud bado haijaunganishwa. Weka BREM_SUPABASE_URL na BREM_SUPABASE_PUBLISHABLE_KEY kwenye build configuration."
+        )
+    }
+
+    private suspend fun request(
+        method: String,
+        path: String,
+        body: JSONObject? = null,
+        accessToken: String? = null
+    ): JSONObject = withContext(Dispatchers.IO) {
+        requireConfigured()
+        val builder = Request.Builder()
+            .url(baseUrl + path)
+            .header("apikey", publishableKey)
+            .header("Accept", "application/json")
+        if (!accessToken.isNullOrBlank()) builder.header("Authorization", "Bearer $accessToken")
+        val requestBody = body?.toString()?.toRequestBody(jsonType)
+        when (method) {
+            "GET" -> builder.get()
+            "POST" -> builder.post(requestBody ?: "{}".toRequestBody(jsonType))
+            else -> throw IllegalArgumentException("Unsupported request method.")
+        }
+        http.newCall(builder.build()).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) {
+                val message = parsed.optString("msg")
+                    .ifBlank { parsed.optString("message") }
+                    .ifBlank { parsed.optString("error_description") }
+                    .ifBlank { parsed.optString("error") }
+                    .ifBlank { "Ombi halikufanikiwa. Hakiki taarifa kisha jaribu tena." }
+                throw BremCloudException(message, response.code)
+            }
+            if (raw.isBlank()) JSONObject() else parsed
+        }
+    }
+
+    private fun saveSessionIfPresent(result: JSONObject) {
+        if (result.has("access_token") && result.has("refresh_token")) saveSession(result)
+    }
+
+    private fun saveSession(result: JSONObject): BremCloudSession {
+        val access = result.optString("access_token")
+        val refresh = result.optString("refresh_token")
+        val user = result.optJSONObject("user")
+        if (access.isBlank() || refresh.isBlank() || user == null) {
+            throw BremCloudException("Akaunti imetengenezwa. Kagua email yako ikiwa uthibitisho wa email umewezeshwa, kisha ingia.")
+        }
+        val expiresAt = result.optLong("expires_at").takeIf { it > 0 }
+            ?: (System.currentTimeMillis() / 1000 + result.optLong("expires_in", 3600))
+        val saved = JSONObject()
+            .put("access_token", access)
+            .put("refresh_token", refresh)
+            .put("expires_at", expiresAt)
+            .put("user_id", user.optString("id"))
+            .put("email", user.optString("email"))
+        vault.write(saved)
+        return sessionFrom(saved)
+    }
+
+    private fun sessionFrom(value: JSONObject) = BremCloudSession(
+        accessToken = value.optString("access_token"),
+        refreshToken = value.optString("refresh_token"),
+        expiresAtEpochSeconds = value.optLong("expires_at"),
+        userId = value.optString("user_id"),
+        email = value.optString("email").ifBlank { null }
+    )
+}
+
+private class SessionVault(context: Context) {
+    private val preferences = context.getSharedPreferences("brem_cloud_session", Context.MODE_PRIVATE)
+    private val alias = "brem_cloud_session_aes_gcm"
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    fun write(value: JSONObject) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(value.toString().toByteArray(Charsets.UTF_8))
+        val payload = cipher.iv + encrypted
+        preferences.edit().putString("encrypted_session", Base64.encodeToString(payload, Base64.NO_WRAP)).apply()
+    }
+
+    fun read(): JSONObject? {
+        val encoded = preferences.getString("encrypted_session", null) ?: return null
+        return try {
+            val payload = Base64.decode(encoded, Base64.NO_WRAP)
+            require(payload.size > 12)
+            val iv = payload.copyOfRange(0, 12)
+            val ciphertext = payload.copyOfRange(12, payload.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
+            JSONObject(String(cipher.doFinal(ciphertext), Charsets.UTF_8))
+        } catch (_: Exception) {
+            clear()
+            null
+        }
+    }
+
+    fun clear() {
+        preferences.edit().remove("encrypted_session").apply()
+    }
+}

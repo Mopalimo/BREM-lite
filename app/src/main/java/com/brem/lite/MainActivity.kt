@@ -147,7 +147,7 @@ private fun BremLiteStartScreen(
             }
             Spacer(Modifier.height(20.dp))
             Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
-            Text(if (sw) "Muonekano wa majaribio. Taarifa hazijahifadhiwa bado." else "Interactive preview. Entries are not saved yet.", color = Muted, fontSize = 12.sp)
+            Text(if (sw) "Muonekano wa majaribio. Uthibitishaji wa mwaliko na akaunti tofauti za vifaa bado vinajengwa." else "Preview only. Invitation verification and separate device accounts are still being built.", color = Muted, fontSize = 12.sp)
         }
     }
 }
@@ -222,22 +222,34 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
 
 @Composable
 private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Unit) {
-    Text(if (name.isBlank()) { if (sw) "Habari, mteja!" else "Hello, customer!" } else { if (sw) "Habari, ${name.trim()}!" else "Hello, ${name.trim()}!" },
-        color = Navy, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(10.dp))
-    OutlinedTextField(value = name, onValueChange = onNameChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
-        label = { Text(if (sw) "Jina lako" else "Your name") })
+    Text(
+        if (name.isBlank()) {
+            if (sw) "Dashibodi ya Mteja" else "Customer Dashboard"
+        } else {
+            if (sw) "Habari, ${name.trim()}!" else "Hello, ${name.trim()}!"
+        },
+        color = Navy,
+        fontSize = 23.sp,
+        fontWeight = FontWeight.Bold
+    )
     Spacer(Modifier.height(12.dp))
-    DashboardCard(if (sw) "Dashibodi yangu" else "My dashboard", if (sw) "Taarifa zako binafsi za mkopo" else "Your private loan information", listOf(
-        (if (sw) "Mkopo wa awali" else "Original loan") to "TZS —",
-        (if (sw) "Jumla ya kulipa" else "Total payable") to "TZS —",
-        (if (sw) "Uliyolipa" else "Confirmed paid") to "TZS —",
-        (if (sw) "Salio" else "Balance") to "TZS —"
-    ))
-    Spacer(Modifier.height(10.dp))
-    Text(if (sw) "Unaingia kupitia mwaliko wa mkopeshaji pekee." else "You access your account through a lender invitation.", color = Muted, fontSize = 12.sp)
+    DashboardCard(
+        if (sw) "Taarifa zangu za mkopo" else "My loan information",
+        if (sw) "Mteja ataona taarifa zinazohusishwa na akaunti yake pekee." else "The customer will only see information linked to their own account.",
+        listOf(
+            (if (sw) "Kiasi cha mkopo" else "Loan principal") to "TZS —",
+            (if (sw) "Jumla ya kulipa" else "Total payable") to "TZS —",
+            (if (sw) "Jumla uliyolipa" else "Confirmed payments") to "TZS —",
+            (if (sw) "Salio lako" else "Your balance") to "TZS —",
+            (if (sw) "Tarehe ya mwisho" else "Due date") to "—"
+        )
+    )
+    Spacer(Modifier.height(12.dp))
+    InfoCard(
+        if (sw) "Faragha ya akaunti" else "Account privacy",
+        if (sw) "Dashibodi halisi itafunguliwa baada ya kuthibitisha mwaliko wako. Haitaonyesha orodha ya wateja wengine, mikopo yao au dashibodi ya mkopeshaji." else "The live dashboard will open only after your invitation is verified. It will not show other customers, their loans or the lender dashboard."
+    )
 }
-
 @Composable
 private fun NewLoanPreview(
     sw: Boolean,

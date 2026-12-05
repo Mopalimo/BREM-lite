@@ -21,6 +21,9 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.02.00")
     implementation(composeBom)

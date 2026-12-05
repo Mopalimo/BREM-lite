@@ -247,7 +247,8 @@ private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Un
         fontSize = 23.sp,
         fontWeight = FontWeight.Bold
     )
-    Spacer(Modifier.height(12.dp))    DashboardCard(
+    Spacer(Modifier.height(12.dp))
+    DashboardCard(
         if (sw) "Taarifa zangu za mkopo" else "My loan information",
         if (sw) "Mteja ataona taarifa zinazohusishwa na akaunti yake pekee." else "The customer will only see information linked to their own account.",
         listOf(

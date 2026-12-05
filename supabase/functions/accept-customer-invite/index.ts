@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
 
   const url = Deno.env.get("SUPABASE_URL");
-  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const secret = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY"));
   if (!url || !secret) return json(500, { error: "BREM cloud service is not configured." });
 
   let body: { token?: string; password?: string };

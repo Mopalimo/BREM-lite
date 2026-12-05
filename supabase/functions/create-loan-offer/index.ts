@@ -37,7 +37,7 @@ Deno.serve(async (req) => {
 
   let body: {
     customer_id?: string; principal_minor?: number; monthly_interest_basis_points?: number;
-    term_value?: number; term_unit?: string; service_provider_phone?: string; notes?: string;
+    term_value?: number; term_unit?: string; disbursement_method?: string; service_provider_phone?: string; notes?: string;
   };
   try { body = await req.json(); } catch { return json(400, { error: "Invalid request body." }); }
   const principal = Number(body.principal_minor);
@@ -47,6 +47,8 @@ Deno.serve(async (req) => {
   if (!body.customer_id || !Number.isSafeInteger(principal) || principal <= 0) return json(400, { error: "Enter a valid loan amount." });
   if (!Number.isInteger(interest) || interest < 0 || interest > 100000) return json(400, { error: "Enter a valid monthly interest rate." });
   if (!Number.isInteger(term) || term < 1 || term > 1200 || !["DAYS","WEEKS","MONTHS","YEARS"].includes(unit)) return json(400, { error: "Enter a valid loan duration." });
+  const disbursementMethod = body.disbursement_method ?? "CASH";
+  if (!["CASH","MPESA","AIRTEL_MONEY","TIGO_PESA","HALOPESA","OTHER"].includes(disbursementMethod)) return json(400, { error: "Enter a valid disbursement method." });
 
   const { data: customer } = await admin.from("brem_customers")
     .select("id, lender_user_id, full_name, customer_code, phone")
@@ -66,6 +68,7 @@ Deno.serve(async (req) => {
     term_unit: unit,
     issued_at: issuedAt.toISOString(),
     due_at: dueAt.toISOString(),
+    disbursement_method: disbursementMethod,
     service_provider_phone: (body.service_provider_phone ?? "").trim(),
     notes: (body.notes ?? "").trim(),
     currency: "TZS",
@@ -80,6 +83,7 @@ Deno.serve(async (req) => {
     term_unit: unit,
     issued_at: issuedAt.toISOString(),
     due_at: dueAt.toISOString(),
+    disbursement_method: disbursementMethod,
     service_provider_phone: snapshot.service_provider_phone,
     notes: snapshot.notes,
     terms_snapshot: snapshot,

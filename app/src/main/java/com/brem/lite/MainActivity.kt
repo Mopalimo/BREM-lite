@@ -813,6 +813,8 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
     var nida by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
     var invitingCustomerId by rememberSaveable { mutableStateOf(0L) }
+    var latestInviteUrl by rememberSaveable { mutableStateOf("") }
+    var latestInviteCustomerId by rememberSaveable { mutableStateOf(0L) }
 
     fun generateCustomerInvite(customer: com.brem.lite.data.local.CustomerEntity) {
         val cloud = cloudClient
@@ -830,7 +832,9 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
                 require(cloudId.isNotBlank() && code.isNotBlank() && url.startsWith("https://")) {
                     "Server haikurudisha link sahihi ya mwaliko."
                 }
-                database.customerDao().updateCloudDetails(customer.id, cloudId, code, url)
+                database.customerDao().updateCloudDetails(customer.id, cloudId, code)
+                latestInviteUrl = url
+                latestInviteCustomerId = customer.id
                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", url))
                 message = if (sw) "Mwaliko mpya umetengenezwa. ID: $code. Link imenakiliwa." else "New invitation created. ID: $code. Link copied."
@@ -856,12 +860,12 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
                     "${customer.phone} • NIDA: ${visibleNida.takeLast(4).padStart(visibleNida.length, '•')}" +
                         if (customer.customerCode.isBlank()) "" else " • ID: ${customer.customerCode}"
                 )
-                if (customer.inviteUrl.isNotBlank()) {
+                if (latestInviteCustomerId == customer.id && latestInviteUrl.isNotBlank()) {
                     OutlinedButton(
                         onClick = {
                             val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", customer.inviteUrl))
-                            message = if (sw) "Link ya mwaliko imenakiliwa. Mtumie mteja." else "Invitation link copied. Send it to the customer."
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", latestInviteUrl))
+                            message = if (sw) "Link imenakiliwa. Mtumie mteja." else "Invitation link copied. Send it to the customer."
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (sw) "Nakili link ya mwaliko" else "Copy invitation link") }
@@ -873,7 +877,7 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
                 ) {
                     Text(
                         if (invitingCustomerId == customer.id) (if (sw) "Inatengeneza link..." else "Creating link...")
-                        else if (customer.inviteUrl.isNotBlank()) (if (sw) "Tengeneza link mpya" else "Create a new link")
+                        else if (customer.cloudCustomerId.isNotBlank()) (if (sw) "Tengeneza link mpya" else "Create a new link")
                         else (if (sw) "Tengeneza link ya mteja" else "Create customer invitation")
                     )
                 }

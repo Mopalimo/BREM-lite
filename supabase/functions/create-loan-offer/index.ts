@@ -20,6 +20,31 @@ function dueDate(start: Date, value: number, unit: string): Date {
   else throw new Error("Invalid loan duration unit.");
   return date;
 }
+function calculateLoanAmounts(principal: number, monthlyBps: number, term: number, unit: string) {
+  let durationNumerator: bigint;
+  let durationDenominator: bigint;
+  if (unit === "DAYS") {
+    durationNumerator = BigInt(term);
+    durationDenominator = 30n;
+  } else if (unit === "WEEKS") {
+    durationNumerator = BigInt(term) * 7n;
+    durationDenominator = 30n;
+  } else if (unit === "MONTHS") {
+    durationNumerator = BigInt(term);
+    durationDenominator = 1n;
+  } else if (unit === "YEARS") {
+    durationNumerator = BigInt(term) * 12n;
+    durationDenominator = 1n;
+  } else {
+    throw new Error("Invalid loan duration unit.");
+  }
+  const numerator = BigInt(principal) * BigInt(monthlyBps) * durationNumerator;
+  const denominator = 10000n * durationDenominator;
+  const interest = (numerator + denominator / 2n) / denominator;
+  const total = BigInt(principal) + interest;
+  if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Loan total is too large.");
+  return { interest_minor: Number(interest), total_payable_minor: Number(total) };
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -59,10 +84,13 @@ Deno.serve(async (req) => {
 
   const issuedAt = new Date();
   const dueAt = dueDate(issuedAt, term, unit);
+  const amounts = calculateLoanAmounts(principal, interest, term, unit);
   const snapshot = {
     customer_code: customer.customer_code,
     customer_name: customer.full_name,
     principal_minor: principal,
+    interest_minor: amounts.interest_minor,
+    total_payable_minor: amounts.total_payable_minor,
     monthly_interest_basis_points: interest,
     term_value: term,
     term_unit: unit,

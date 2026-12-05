@@ -18,7 +18,7 @@ Deno.serve(async (req) => {
   if (!authorization?.startsWith("Bearer ")) return json(401, { error: "Sign in as the lender first." });
 
   const url = Deno.env.get("SUPABASE_URL");
-  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const secret = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY"));
   if (!url || !secret) return json(500, { error: "BREM cloud service is not configured." });
 
   const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });

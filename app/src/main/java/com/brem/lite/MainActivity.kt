@@ -378,6 +378,32 @@ private fun NewLoanPreview(
                                 }
                                 existing.id
                             }
+                            val localCustomer = requireNotNull(database.customerDao().findById(customerId))
+                            var inviteUrl = localCustomer.inviteUrl
+                            var cloudCustomerId = localCustomer.cloudCustomerId
+                            if (cloudClient?.isConfigured == true) {
+                                if (cloudCustomerId.isBlank()) {
+                                    val invite = cloudClient.createCustomerInvite(cleanName, cleanPhone)
+                                    cloudCustomerId = invite.optString("customer_id")
+                                    inviteUrl = invite.optString("invite_url")
+                                    val customerCode = invite.optString("customer_code")
+                                    require(cloudCustomerId.isNotBlank() && customerCode.isNotBlank() && inviteUrl.startsWith("https://")) {
+                                        "Server haikurudisha taarifa sahihi za mwaliko."
+                                    }
+                                    database.customerDao().updateCloudDetails(customerId, cloudCustomerId, customerCode, inviteUrl)
+                                }
+                                cloudClient.createLoanOffer(
+                                    cloudCustomerId = cloudCustomerId,
+                                    principalMinor = principal,
+                                    monthlyInterestBasisPoints = rateBps,
+                                    termValue = term,
+                                    termUnit = unitValue.name,
+                                    disbursementMethod = if (method == "M-PESA") "MPESA" else "CASH",
+                                    serviceProviderPhone = providerPhone.trim(),
+                                    notes = terms.trim()
+                                )
+                            }
+
                             val loanId = com.brem.lite.data.local.LoanWorkflow(
                                 database.loanDao(), database.repaymentDao()
                             ).createLoanOffer(
@@ -394,6 +420,10 @@ private fun NewLoanPreview(
                                     serviceProviderPhone = providerPhone.trim()
                                 )
                             )
+                            if (inviteUrl.isNotBlank()) {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", inviteUrl))
+                            }
                             customerName = ""
                             customerPhone = ""
                             customerNida = ""
@@ -401,9 +431,11 @@ private fun NewLoanPreview(
                             rate = ""
                             terms = ""
                             providerPhone = ""
+                            val cloudMessage = if (cloudClient?.isConfigured == true) {
+                                if (inviteUrl.isNotBlank()) " • Link ya mwaliko imenakiliwa: $inviteUrl" else " • Ofa imetumwa kwenye akaunti ya mteja."
+                            } else " • Ofa imehifadhiwa kwenye simu pekee; unganisha BREM Cloud ili kuituma kwa mteja."
                             onPreview(
-                                if (sw) "OFA #$loanId imehifadhiwa. Taarifa za mteja zimehifadhiwa kwa usalama; ofa inasubiri mteja akubali." 
-                                else "Offer #$loanId saved. Customer details are stored securely; the offer is awaiting customer acceptance."
+                                (if (sw) "OFA #$loanId imehifadhiwa na inasubiri uthibitisho wa mteja." else "Offer #$loanId saved and awaits customer confirmation.") + cloudMessage
                             )
                         } catch (error: Exception) {
                             onPreview(error.message ?: if (sw) "Imeshindikana kuhifadhi ofa." else "Could not save the offer.")

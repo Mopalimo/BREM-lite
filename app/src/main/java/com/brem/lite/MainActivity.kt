@@ -1,6 +1,8 @@
 package com.brem.lite
 
 import android.os.Bundle
+import android.content.Intent
+import com.brem.lite.data.cloud.BremCloudClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -38,9 +40,11 @@ private val NoticeSurface: Color @Composable get() = if (LocalBremDark.current) 
 
 class MainActivity : ComponentActivity() {
     private var darkMode by mutableStateOf(false)
+    private var pendingInviteToken by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingInviteToken = extractInviteToken(intent)
         val preferences = getSharedPreferences("brem_lite_preferences", MODE_PRIVATE)
         darkMode = preferences.getBoolean("dark_mode", false)
         setContent {
@@ -63,8 +67,12 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 CompositionLocalProvider(LocalBremDark provides useDark) {
                     Surface(Modifier.fillMaxSize(), color = Canvas) {
-                        BremLiteStartScreen(
-                            (application as BremLiteApplication).database,
+                        val cloudClient = remember { BremCloudClient(applicationContext) }
+                        BremCloudRoot(
+                            database = (application as BremLiteApplication).database,
+                            client = cloudClient,
+                            inviteToken = pendingInviteToken,
+                            onInviteConsumed = { pendingInviteToken = null },
                             darkMode = useDark,
                             onToggleDarkMode = {
                                 val next = !darkMode
@@ -77,19 +85,32 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingInviteToken = extractInviteToken(intent)
+    }
+
+    private fun extractInviteToken(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        if (uri.scheme != "brem-lite" || uri.host != "invite") return null
+        return uri.getQueryParameter("token")?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+    }
 }
 
 private enum class LenderPage { HOME, NEW_LOAN, RECORD_PAYMENT, PAYMENT_REVIEW }
 private enum class CustomerPage { HOME, LOAN_OFFER, REPORT_PAYMENT }
 
 @Composable
-private fun BremLiteStartScreen(
+fun BremLiteStartScreen(
     database: com.brem.lite.data.local.BremDatabase,
     darkMode: Boolean,
-    onToggleDarkMode: () -> Unit
+    onToggleDarkMode: () -> Unit,
+    cloudClient: BremCloudClient? = null,
+    onSignOut: (() -> Unit)? = null
 ) {
     var language by rememberSaveable { mutableStateOf("sw") }
-    var dashboard by rememberSaveable { mutableStateOf("lender") }
     var lenderPage by rememberSaveable { mutableStateOf(LenderPage.HOME.name) }
     var customerPage by rememberSaveable { mutableStateOf(CustomerPage.HOME.name) }
     var customerName by rememberSaveable { mutableStateOf("") }
@@ -131,35 +152,16 @@ private fun BremLiteStartScreen(
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
-            Text(if (sw) "Karibu kwenye BREM Lite" else "Welcome to BREM Lite", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(if (sw) "Chagua dashibodi ya kuangalia." else "Choose a dashboard to preview.", color = Muted, fontSize = 14.sp)
+            Text(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Simamia wateja, mikopo na marejesho." else "Manage customers, loans and repayments.", color = Muted, fontSize = 14.sp)
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardChoice(if (sw) "Mkopeshaji" else "Lender", dashboard == "lender", Modifier.weight(1f)) {
-                    dashboard = "lender"; previewNotice = ""
-                }
-                DashboardChoice(if (sw) "Mteja" else "Customer", dashboard == "customer", Modifier.weight(1f)) {
-                    dashboard = "customer"; previewNotice = ""
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            if (dashboard == "lender") {
-                LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
-                Spacer(Modifier.height(14.dp))
-                when (LenderPage.valueOf(lenderPage)) {
-                    LenderPage.HOME -> LenderHome(sw, database)
-                    LenderPage.NEW_LOAN -> NewLoanPreview(sw, database) { previewNotice = it }
-                    LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
-                    LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
-                }
-            } else {
-                CustomerNavigation(sw, customerPage) { customerPage = it; previewNotice = "" }
-                Spacer(Modifier.height(14.dp))
-                when (CustomerPage.valueOf(customerPage)) {
-                    CustomerPage.HOME -> CustomerHome(sw, customerName, { customerName = it })
-                    CustomerPage.LOAN_OFFER -> LoanOfferPreview(sw) { previewNotice = it }
-                    CustomerPage.REPORT_PAYMENT -> RepaymentReportPreview(sw) { previewNotice = it }
-                }
+            LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
+            Spacer(Modifier.height(14.dp))
+            when (LenderPage.valueOf(lenderPage)) {
+                LenderPage.HOME -> LenderHome(sw, database, cloudClient)
+                LenderPage.NEW_LOAN -> NewLoanPreview(sw, database, cloudClient) { previewNotice = it }
+                LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
+                LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
             }
             if (previewNotice.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -167,7 +169,7 @@ private fun BremLiteStartScreen(
             }
             Spacer(Modifier.height(20.dp))
             Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
-            Text(if (sw) "Muonekano wa majaribio. Uthibitishaji wa mwaliko na akaunti tofauti za vifaa bado vinajengwa." else "Preview only. Invitation verification and separate device accounts are still being built.", color = Muted, fontSize = 12.sp)
+            if (onSignOut != null) TextButton(onClick = onSignOut) { Text(if (sw) "Toka kwenye akaunti" else "Sign out", color = Emerald) }
         }
     }
 }

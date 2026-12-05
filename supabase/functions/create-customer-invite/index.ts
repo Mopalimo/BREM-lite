@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { randomHex, sha256Hex } from "../_shared/invite_security.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -8,14 +9,6 @@ const cors = {
 };
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: cors });
-const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
-const randomHex = (size: number) => {
-  const bytes = new Uint8Array(size);
-  crypto.getRandomValues(bytes);
-  return hex(bytes);
-};
-const sha256 = async (value: string) =>
-  hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -45,7 +38,7 @@ Deno.serve(async (req) => {
 
   const customerCode = "BRM-" + randomHex(4).toUpperCase();
   const inviteToken = randomHex(32);
-  const tokenHash = await sha256(inviteToken);
+  const tokenHash = await sha256Hex(inviteToken);
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
 
   const { data: existing, error: existingError } = await admin.from("brem_customers")

@@ -48,11 +48,32 @@ Deno.serve(async (req) => {
   const tokenHash = await sha256(inviteToken);
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000).toISOString();
 
-  const { data: customer, error: customerError } = await admin.from("brem_customers")
-    .insert({ lender_user_id: authData.user.id, customer_code: customerCode, full_name: fullName, phone })
-    .select("id, customer_code")
-    .single();
-  if (customerError) return json(409, { error: customerError.message });
+  const { data: existing, error: existingError } = await admin.from("brem_customers")
+    .select("id, customer_code, full_name, auth_user_id")
+    .eq("lender_user_id", authData.user.id)
+    .eq("phone", phone)
+    .maybeSingle();
+  if (existingError) return json(500, { error: "Could not check the customer record." });
+  if (existing?.auth_user_id) return json(409, { error: "This customer already has an activated account. Use the existing customer profile." });
+  if (existing && existing.full_name.trim().toLowerCase() !== fullName.toLowerCase()) {
+    return json(409, { error: "This phone number is already registered under a different name." });
+  }
+
+  let customer = existing;
+  if (!customer) {
+    const { data: createdCustomer, error: customerError } = await admin.from("brem_customers")
+      .insert({ lender_user_id: authData.user.id, customer_code: customerCode, full_name: fullName, phone })
+      .select("id, customer_code, full_name, auth_user_id")
+      .single();
+    if (customerError || !createdCustomer) return json(409, { error: customerError?.message ?? "Could not create customer." });
+    customer = createdCustomer;
+  } else {
+    // Re-sending an invite invalidates any older pending link for this customer.
+    await admin.from("brem_customer_invites")
+      .update({ status: "REVOKED" })
+      .eq("customer_id", customer.id)
+      .eq("status", "PENDING");
+  }
 
   const { error: inviteError } = await admin.from("brem_customer_invites").insert({
     customer_id: customer.id,
@@ -60,10 +81,7 @@ Deno.serve(async (req) => {
     token_hash: tokenHash,
     expires_at: expiresAt,
   });
-  if (inviteError) {
-    await admin.from("brem_customers").delete().eq("id", customer.id);
-    return json(500, { error: "Could not create the customer invitation." });
-  }
+  if (inviteError) return json(500, { error: "Could not create the customer invitation." });
 
   const inviteUrl = `${url}/functions/v1/customer-invite?token=${encodeURIComponent(inviteToken)}`;
   return json(201, {

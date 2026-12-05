@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { isValidInviteToken, sha256Hex } from "../_shared/invite_security.ts";
 
 const html = (body: string) => new Response(body, {
   status: 200,
@@ -11,14 +12,13 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({
 Deno.serve(async (req) => {
   if (req.method !== "GET") return new Response("Method not allowed", { status: 405 });
   const token = new URL(req.url).searchParams.get("token") ?? "";
-  if (!/^[a-f0-9]{64}$/.test(token)) return html("<h2>Link ya mwaliko si sahihi.</h2>");
+  if (!isValidInviteToken(token)) return html("<h2>Link ya mwaliko si sahihi.</h2>");
 
   const url = Deno.env.get("SUPABASE_URL");
   const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !secret) return new Response("BREM cloud service is not configured.", { status: 503 });
 
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
-  const tokenHash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const tokenHash = await sha256Hex(token);
   const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: invite } = await admin.from("brem_customer_invites")
     .select("status, expires_at")

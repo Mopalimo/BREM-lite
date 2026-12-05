@@ -48,6 +48,8 @@ interface RepaymentDao {
     fun observePendingVerifications(): Flow<List<RepaymentEntity>>
     @Query("SELECT COALESCE(SUM(amountMinor), 0) FROM repayments WHERE loanId = :loanId AND status = 'CONFIRMED'")
     fun observeConfirmedTotal(loanId: Long): Flow<Long>
+    @Query("SELECT COALESCE(SUM(amountMinor), 0) FROM repayments WHERE loanId = :loanId AND status = 'CONFIRMED'")
+    suspend fun confirmedTotal(loanId: Long): Long
     @Query("SELECT * FROM repayments WHERE id = :repaymentId LIMIT 1")
     suspend fun findById(repaymentId: Long): RepaymentEntity?
     @Insert(onConflict = OnConflictStrategy.ABORT)

@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
 private fun BremLiteStartScreen() {
     var language by rememberSaveable { mutableStateOf("sw") }
     var dashboard by rememberSaveable { mutableStateOf("admin") }
+    var customerName by rememberSaveable { mutableStateOf("") }
     val sw = language == "sw"
     Column(
         Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(20.dp)
@@ -57,26 +58,46 @@ private fun BremLiteStartScreen() {
         Text(if (sw) "Chagua aina ya dashibodi ya kuangalia." else "Choose a dashboard to preview.", color = Muted, fontSize = 14.sp)
         Spacer(Modifier.height(20.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DashboardChoice(if (sw) "Mhusika" else "Lender", dashboard == "admin", Modifier.weight(1f)) { dashboard = "admin" }
+            DashboardChoice(if (sw) "Mkopeshaji" else "Lender", dashboard == "admin", Modifier.weight(1f)) { dashboard = "admin" }
             DashboardChoice(if (sw) "Mteja" else "Customer", dashboard == "customer", Modifier.weight(1f)) { dashboard = "customer" }
         }
         Spacer(Modifier.height(18.dp))
         if (dashboard == "admin") {
-            DashboardCard(if (sw) "Dashibodi ya mhusika" else "Lender dashboard", if (sw) "Muhtasari wa biashara yako ya mikopo" else "Your lending overview", listOf(
+            DashboardCard(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", if (sw) "Muhtasari wa biashara yako ya mikopo" else "Your lending overview", listOf(
                 (if (sw) "Wateja" else "Customers") to "—",
                 (if (sw) "Mikopo iliyotolewa" else "Loans issued") to "TZS —",
                 (if (sw) "Deni lililobaki" else "Outstanding") to "TZS —",
                 (if (sw) "Marejesho yaliyopokelewa" else "Repayments received") to "TZS —"
             ))
         } else {
-            DashboardCard(if (sw) "Dashibodi ya mteja" else "Customer dashboard", if (sw) "Taarifa zako binafsi za mkopo" else "Your private loan information", listOf(
+            Text(
+                if (customerName.isBlank()) {
+                    if (sw) "Habari, jina la mteja!" else "Hello, customer!"
+                } else {
+                    if (sw) "Habari, ${customerName.trim()}!" else "Hello, ${customerName.trim()}!"
+                },
+                color = Navy,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(Modifier.height(12.dp))
+            OutlinedTextField(
+                value = customerName,
+                onValueChange = { customerName = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(if (sw) "Jina la mteja" else "Customer name") },
+                placeholder = { Text(if (sw) "Andika jina lililosajiliwa" else "Enter registered name") }
+            )
+            Spacer(Modifier.height(14.dp))
+            DashboardCard(if (sw) "Dashibodi yangu" else "My dashboard", if (sw) "Taarifa zako binafsi za mkopo" else "Your private loan information", listOf(
                 (if (sw) "Mkopo wa awali" else "Original loan") to "TZS —",
                 (if (sw) "Jumla ya kulipa" else "Total payable") to "TZS —",
                 (if (sw) "Uliyolipa" else "Total paid") to "TZS —",
                 (if (sw) "Salio" else "Balance") to "TZS —"
             ))
             Spacer(Modifier.height(10.dp))
-            Text(if (sw) "Ufikiaji wa mteja utatumia mwaliko wa mhusika pekee." else "Customer access will be invitation-only.", color = Muted, fontSize = 12.sp)
+            Text(if (sw) "Ufikiaji wa mteja utatumia mwaliko wa mkopeshaji pekee." else "Customer access will be invitation-only.", color = Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(22.dp))
         Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)

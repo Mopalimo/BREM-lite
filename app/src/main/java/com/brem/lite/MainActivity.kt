@@ -194,7 +194,7 @@ private fun CustomerNavigation(sw: Boolean, selected: String, onSelect: (String)
 }
 
 @Composable
-private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase) {
+private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase, cloudClient: BremCloudClient?) {
     val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
@@ -235,7 +235,7 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
         }
     }
     Spacer(Modifier.height(12.dp))
-    CustomerRecordsPanel(database, sw)
+    CustomerRecordsPanel(database, sw, cloudClient)
     Spacer(Modifier.height(12.dp))
     InfoCard(
         if (sw) "Kumbuka" else "Reminder",
@@ -277,6 +277,7 @@ private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Un
 private fun NewLoanPreview(
     sw: Boolean,
     database: com.brem.lite.data.local.BremDatabase,
+    cloudClient: BremCloudClient?,
     onPreview: (String) -> Unit
 ) {
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
@@ -771,7 +772,7 @@ private fun DashboardCard(title: String, subtitle: String, items: List<Pair<Stri
 
 
 @Composable
-private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase, sw: Boolean) {
+private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase, sw: Boolean, cloudClient: BremCloudClient?) {
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -789,7 +790,49 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
         } else {
             customers.forEach { customer ->
                 val visibleNida = com.brem.lite.data.local.NidaCrypto.decrypt(customer.nidaNumber)
-                InfoCard(customer.fullName, "${customer.phone} • NIDA: ${visibleNida.takeLast(4).padStart(visibleNida.length, '•')}")
+                InfoCard(
+                    customer.fullName,
+                    "${customer.phone} • NIDA: ${visibleNida.takeLast(4).padStart(visibleNida.length, '•')}" +
+                        if (customer.customerCode.isBlank()) "" else " • ID: ${customer.customerCode}"
+                )
+                if (customer.inviteUrl.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", customer.inviteUrl))
+                            message = if (sw) "Link ya mwaliko imenakiliwa. Mtumie mteja." else "Invitation link copied. Send it to the customer."
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (sw) "Nakili link ya mwaliko" else "Copy invitation link") }
+                } else {
+                    OutlinedButton(
+                        enabled = cloudClient?.isConfigured == true,
+                        onClick = {
+                            if (cloudClient == null || !cloudClient.isConfigured) {
+                                message = if (sw) "BREM Cloud haijaunganishwa." else "BREM Cloud is not configured."
+                            } else {
+                                scope.launch {
+                                    try {
+                                        val invite = cloudClient.createCustomerInvite(customer.fullName, customer.phone)
+                                        val cloudId = invite.optString("customer_id")
+                                        val code = invite.optString("customer_code")
+                                        val url = invite.optString("invite_url")
+                                        require(cloudId.isNotBlank() && code.isNotBlank() && url.startsWith("https://")) {
+                                            "Server haikurudisha link sahihi ya mwaliko."
+                                        }
+                                        database.customerDao().updateCloudDetails(customer.id, cloudId, code, url)
+                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", url))
+                                        message = if (sw) "Mwaliko umetengenezwa. ID: $code. Link imenakiliwa; mtumie mteja." else "Invitation created. ID: $code. Link copied; send it to the customer."
+                                    } catch (error: Exception) {
+                                        message = error.message ?: if (sw) "Imeshindikana kutengeneza link." else "Could not create invitation link."
+                                    }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (sw) "Tengeneza link ya mteja" else "Create customer invitation") }
+                }
             }
         }
         Field(if (sw) "Jina kamili la mteja" else "Customer full name", fullName) { fullName = it }

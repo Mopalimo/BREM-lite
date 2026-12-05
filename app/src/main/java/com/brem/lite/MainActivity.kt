@@ -221,8 +221,8 @@ private fun RepaymentReportPreview(sw: Boolean, onPreview: (String) -> Unit) {
         Text(if (sw) "Picha ya risiti itaongezwa hapa katika hatua ya kuunganisha faili." else "Receipt image upload will be connected in the evidence attachment step.", color = Muted, fontSize = 12.sp)
         Button(onClick = {
             if (amount.toLongOrNull() == null || amount.toLong() <= 0 || date.isBlank() ||
-                (method != "CASH" && reference.isBlank() && evidence.isBlank())
-            ) onPreview(if (sw) "Weka kiasi, tarehe na ushahidi unaofaa wa malipo." else "Enter an amount, date and suitable payment evidence.")
+                (reference.isBlank() && evidence.isBlank())
+            ) onPreview(if (sw) "Weka kiasi, tarehe na ushahidi. Kwa fedha taslimu, andika maelezo au namba ya risiti." else "Enter amount, date and evidence. For cash, add a written description or receipt reference.")
             else onPreview(if (sw) "Ripoti imehakikiwa kwenye muonekano tu; haijahifadhiwa wala kutumwa." else "Report validated in preview only; it has not been saved or sent.")
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
             Text(if (sw) "Wasilisha Ripoti ya Malipo" else "Submit Payment Report")

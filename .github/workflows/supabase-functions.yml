@@ -3,12 +3,8 @@ name: BREM Edge Function checks
 on:
   push:
     branches: [main, "feature/**"]
-    paths:
-      - "supabase/**"
   pull_request:
     branches: [main]
-    paths:
-      - "supabase/**"
 
 permissions:
   contents: read

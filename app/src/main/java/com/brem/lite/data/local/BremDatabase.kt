@@ -70,7 +70,7 @@ interface RepaymentDao {
 
 @Database(
     entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class BremDatabase : RoomDatabase() {
@@ -79,10 +79,6 @@ abstract class BremDatabase : RoomDatabase() {
     abstract fun repaymentDao(): RepaymentDao
 
     companion object {
-        /**
-         * Register this migration in every Room.databaseBuilder(...).addMigrations(MIGRATION_1_2).
-         * Existing customer, loan and repayment rows are preserved.
-         */
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE loans ADD COLUMN termValue INTEGER NOT NULL DEFAULT 1")
@@ -95,7 +91,6 @@ abstract class BremDatabase : RoomDatabase() {
                 db.execSQL("UPDATE loans SET termValue = termMonths")
                 db.execSQL("UPDATE loans SET acceptanceStatus = 'ACCEPTED'")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_loans_acceptanceStatus ON loans(acceptanceStatus)")
-
                 db.execSQL("ALTER TABLE repayments ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT 'CASH'")
                 db.execSQL("ALTER TABLE repayments ADD COLUMN status TEXT NOT NULL DEFAULT 'PENDING'")
                 db.execSQL("ALTER TABLE repayments ADD COLUMN submittedAt INTEGER NOT NULL DEFAULT 0")
@@ -106,6 +101,13 @@ abstract class BremDatabase : RoomDatabase() {
                 db.execSQL("UPDATE repayments SET status = 'CONFIRMED'")
                 db.execSQL("UPDATE repayments SET submittedAt = paidAt WHERE submittedAt = 0")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_repayments_status ON repayments(status)")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE customers ADD COLUMN nidaNumber TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE loans ADD COLUMN serviceProviderPhone TEXT NOT NULL DEFAULT ''")
             }
         }
     }

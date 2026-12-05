@@ -299,8 +299,8 @@ private fun NewLoanPreview(
             }
         }
         selectedCustomer?.let { customer ->
-            Field(if (sw) "Namba ya simu ya mteja" else "Customer phone number", customer.phone) { }
-            Field(if (sw) "Namba ya NIDA ya mteja" else "Customer NIDA number", customer.nidaNumber) { }
+            Field(if (sw) "Namba ya simu ya mteja" else "Customer phone number", customer.phone, readOnly = true) { }
+            Field(if (sw) "Namba ya NIDA ya mteja" else "Customer NIDA number", customer.nidaNumber, readOnly = true) { }
         }
         Field(if (sw) "Kiasi cha mkopo (TZS)" else "Principal amount (TZS)", amount) { amount = it }
         Field(if (sw) "Riba kwa mwezi (%)" else "Monthly interest rate (%)", rate) { rate = it }
@@ -523,9 +523,9 @@ private fun FormCard(title: String, subtitle: String, content: @Composable Colum
 }
 
 @Composable
-private fun Field(label: String, value: String, singleLine: Boolean = true, onChange: (String) -> Unit) {
+private fun Field(label: String, value: String, singleLine: Boolean = true, readOnly: Boolean = false, onChange: (String) -> Unit) {
     OutlinedTextField(value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(),
-        label = { Text(label) }, singleLine = singleLine, minLines = if (singleLine) 1 else 3)
+        label = { Text(label) }, singleLine = singleLine, readOnly = readOnly, minLines = if (singleLine) 1 else 3)
 }
 
 @Composable

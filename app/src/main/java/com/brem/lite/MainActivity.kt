@@ -813,8 +813,8 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
     var nida by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
     var invitingCustomerId by rememberSaveable { mutableStateOf(0L) }
-    var latestInviteUrl by rememberSaveable { mutableStateOf("") }
-    var latestInviteCustomerId by rememberSaveable { mutableStateOf(0L) }
+    var latestInviteUrl by remember { mutableStateOf("") }
+    var latestInviteCustomerId by remember { mutableStateOf(0L) }
 
     fun generateCustomerInvite(customer: com.brem.lite.data.local.CustomerEntity) {
         val cloud = cloudClient

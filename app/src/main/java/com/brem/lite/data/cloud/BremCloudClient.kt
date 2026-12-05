@@ -116,6 +116,7 @@ class BremCloudClient(context: Context) {
         monthlyInterestBasisPoints: Int,
         termValue: Int,
         termUnit: String,
+        disbursementMethod: String,
         serviceProviderPhone: String,
         notes: String
     ): JSONObject {
@@ -129,6 +130,7 @@ class BremCloudClient(context: Context) {
                 .put("monthly_interest_basis_points", monthlyInterestBasisPoints)
                 .put("term_value", termValue)
                 .put("term_unit", termUnit)
+                .put("disbursement_method", disbursementMethod)
                 .put("service_provider_phone", serviceProviderPhone)
                 .put("notes", notes),
             accessToken = session.accessToken

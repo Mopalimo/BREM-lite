@@ -247,8 +247,7 @@ private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Un
         fontSize = 23.sp,
         fontWeight = FontWeight.Bold
     )
-    Spacer(Modifier.height(12.dp))
-    DashboardCard(
+    Spacer(Modifier.height(12.dp))    DashboardCard(
         if (sw) "Taarifa zangu za mkopo" else "My loan information",
         if (sw) "Mteja ataona taarifa zinazohusishwa na akaunti yake pekee." else "The customer will only see information linked to their own account.",
         listOf(
@@ -316,7 +315,7 @@ private fun NewLoanPreview(
         }
         selectedCustomer?.let { customer ->
             Field(if (sw) "Namba ya simu ya mteja" else "Customer phone number", customer.phone, readOnly = true) { }
-            Field(if (sw) "Namba ya NIDA ya mteja" else "Customer NIDA number", customer.nidaNumber, readOnly = true) { }
+            Field(if (sw) "Namba ya NIDA ya mteja" else "Customer NIDA number", com.brem.lite.data.local.NidaCrypto.decrypt(customer.nidaNumber).takeLast(4).padStart(20, '•'), readOnly = true) { }
         }
         Field(if (sw) "Kiasi cha mkopo (TZS)" else "Principal amount (TZS)", amount) { amount = it }
         Field(if (sw) "Riba kwa mwezi (%)" else "Monthly interest rate (%)", rate) { rate = it }
@@ -497,8 +496,7 @@ private fun PaymentReviewPreview(sw: Boolean, database: com.brem.lite.data.local
                                 onClick = {
                                     processingId = report.id
                                     scope.launch {
-                                        try {
-                                            val ok = com.brem.lite.data.local.LoanWorkflow(
+                                        try {                                            val ok = com.brem.lite.data.local.LoanWorkflow(
                                                 database.loanDao(), database.repaymentDao()
                                             ).declineRepayment(report.id, declineReasons)
                                             onPreview(if (ok) {

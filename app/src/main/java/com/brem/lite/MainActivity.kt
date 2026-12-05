@@ -264,6 +264,7 @@ private fun NewLoanPreview(
     var duration by rememberSaveable { mutableStateOf("3") }
     var unit by rememberSaveable { mutableStateOf("MONTHS") }
     var method by rememberSaveable { mutableStateOf("CASH") }
+    var providerPhone by rememberSaveable { mutableStateOf("") }
     var terms by rememberSaveable { mutableStateOf("") }
     var saving by rememberSaveable { mutableStateOf(false) }
 
@@ -297,6 +298,10 @@ private fun NewLoanPreview(
                 selectedCustomerId = customers.firstOrNull { "${it.fullName} • ${it.phone}" == chosen }?.id ?: 0L
             }
         }
+        selectedCustomer?.let { customer ->
+            Field(if (sw) "Namba ya simu ya mteja" else "Customer phone number", customer.phone) { }
+            Field(if (sw) "Namba ya NIDA ya mteja" else "Customer NIDA number", customer.nidaNumber) { }
+        }
         Field(if (sw) "Kiasi cha mkopo (TZS)" else "Principal amount (TZS)", amount) { amount = it }
         Field(if (sw) "Riba kwa mwezi (%)" else "Monthly interest rate (%)", rate) { rate = it }
         Field(if (sw) "Muda" else "Duration", duration) { duration = it }
@@ -304,6 +309,7 @@ private fun NewLoanPreview(
         ChoiceRow(listOf("DAYS", "WEEKS", "MONTHS", "YEARS"), unit) { unit = it }
         Text(if (sw) "Njia ya kutoa fedha" else "Disbursement method", color = Muted, fontSize = 12.sp)
         ChoiceRow(listOf("CASH", "M-PESA"), method) { method = it }
+        Field(if (sw) "Namba ya simu ya mtoa huduma" else "Service provider phone number", providerPhone) { providerPhone = it }
         Field(if (sw) "Masharti / maelezo ya ziada" else "Extra terms / notes", terms, singleLine = false) { terms = it }
         if (calculated != null) {
             InfoCard(
@@ -342,7 +348,8 @@ private fun NewLoanPreview(
                                     disbursementMethod = if (method == "M-PESA")
                                         com.brem.lite.data.local.PaymentMethod.MPESA
                                     else com.brem.lite.data.local.PaymentMethod.CASH,
-                                    notes = terms
+                                    notes = terms,
+                                    serviceProviderPhone = providerPhone.trim()
                                 )
                             )
                             onPreview(
@@ -602,6 +609,7 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
     val scope = rememberCoroutineScope()
     var fullName by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
+    var nida by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
 
     FormCard(
@@ -612,28 +620,32 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
             EmptyState(if (sw) "Bado hakuna mteja. Sajili mteja wa kwanza." else "No customers yet. Add your first customer.")
         } else {
             customers.forEach { customer ->
-                InfoCard(customer.fullName, customer.phone)
+                InfoCard(customer.fullName, "${customer.phone} • NIDA: ${customer.nidaNumber.takeLast(4).padStart(customer.nidaNumber.length, '•')}")
             }
         }
         Field(if (sw) "Jina kamili la mteja" else "Customer full name", fullName) { fullName = it }
         Field(if (sw) "Namba ya simu" else "Phone number", phone) { phone = it }
+        Field(if (sw) "Namba ya NIDA (tarakimu 20)" else "NIDA number (20 digits)", nida) { nida = it.filter(Char::isDigit).take(20) }
         Button(
             onClick = {
                 val cleanName = fullName.trim()
                 val cleanPhone = phone.trim()
-                if (cleanName.isBlank() || cleanPhone.length < 7) {
-                    message = if (sw) "Weka jina na namba sahihi ya simu." else "Enter a name and a valid phone number."
+                val cleanNida = nida.trim()
+                if (cleanName.isBlank() || cleanPhone.length < 7 || cleanNida.length != 20) {
+                    message = if (sw) "Weka jina, simu sahihi na NIDA yenye tarakimu 20." else "Enter a name, valid phone and a 20-digit NIDA number."
                 } else {
                     scope.launch {
                         try {
                             database.customerDao().insert(
                                 com.brem.lite.data.local.CustomerEntity(
                                     fullName = cleanName,
-                                    phone = cleanPhone
+                                    phone = cleanPhone,
+                                    nidaNumber = cleanNida
                                 )
                             )
                             fullName = ""
                             phone = ""
+                            nida = ""
                             message = if (sw) "Mteja amehifadhiwa kwenye simu." else "Customer saved on this device."
                         } catch (error: android.database.sqlite.SQLiteConstraintException) {
                             message = if (sw) "Namba hii tayari imesajiliwa." else "This phone number is already registered."

@@ -16,7 +16,7 @@ supabase functions deploy create-loan-offer
 supabase functions deploy respond-loan-offer
 ```
 
-The platform supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions. If your project uses a newer secret-key environment variable instead, update the server-only function configuration consistently. Never put either server secret into the Android app or repository.
+The platform supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions; the functions also accept `SUPABASE_SECRET_KEY` as a server-only fallback. Never put either server secret into the Android app or repository.
 
 ## Function access
 

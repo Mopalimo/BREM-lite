@@ -15,8 +15,8 @@ interface CustomerDao {
     suspend fun findById(customerId: Long): CustomerEntity?
     @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
     suspend fun findByPhone(phone: String): CustomerEntity?
-    @Query("UPDATE customers SET cloudCustomerId = :cloudId, customerCode = :code, inviteUrl = :url WHERE id = :customerId")
-    suspend fun updateCloudDetails(customerId: Long, cloudId: String, code: String, url: String): Int
+    @Query("UPDATE customers SET cloudCustomerId = :cloudId, customerCode = :code WHERE id = :customerId")
+    suspend fun updateCloudDetails(customerId: Long, cloudId: String, code: String): Int
 }
 
 @Dao
@@ -119,7 +119,6 @@ abstract class BremDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE customers ADD COLUMN cloudCustomerId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE customers ADD COLUMN customerCode TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE customers ADD COLUMN inviteUrl TEXT NOT NULL DEFAULT ''")
             }
         }
     }

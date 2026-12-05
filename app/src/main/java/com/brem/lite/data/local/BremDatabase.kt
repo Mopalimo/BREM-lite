@@ -23,6 +23,8 @@ interface LoanDao {
     fun observeLoansForCustomer(customerId: Long): Flow<List<LoanEntity>>
     @Query("SELECT * FROM loans WHERE acceptanceStatus = 'PENDING_CUSTOMER' ORDER BY issuedAt ASC")
     fun observeLoansAwaitingCustomerAcceptance(): Flow<List<LoanEntity>>
+    @Query("SELECT * FROM loans WHERE id = :loanId LIMIT 1")
+    suspend fun findById(loanId: Long): LoanEntity?
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(loan: LoanEntity): Long
     @Query("""
@@ -46,6 +48,8 @@ interface RepaymentDao {
     fun observePendingVerifications(): Flow<List<RepaymentEntity>>
     @Query("SELECT COALESCE(SUM(amountMinor), 0) FROM repayments WHERE loanId = :loanId AND status = 'CONFIRMED'")
     fun observeConfirmedTotal(loanId: Long): Flow<Long>
+    @Query("SELECT * FROM repayments WHERE id = :repaymentId LIMIT 1")
+    suspend fun findById(repaymentId: Long): RepaymentEntity?
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(repayment: RepaymentEntity): Long
     @Query("""

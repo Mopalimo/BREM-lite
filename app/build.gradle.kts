@@ -4,6 +4,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+val bremSupabaseUrl = providers.gradleProperty("BREM_SUPABASE_URL").orElse(providers.environmentVariable("BREM_SUPABASE_URL")).getOrElse("")
+val bremSupabaseKey = providers.gradleProperty("BREM_SUPABASE_PUBLISHABLE_KEY").orElse(providers.environmentVariable("BREM_SUPABASE_PUBLISHABLE_KEY")).getOrElse("")
+fun buildConfigString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.brem.lite"
     compileSdk = 35
@@ -13,8 +17,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "BREM_SUPABASE_URL", buildConfigString(bremSupabaseUrl))
+        buildConfigField("String", "BREM_SUPABASE_PUBLISHABLE_KEY", buildConfigString(bremSupabaseKey))
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -41,4 +50,5 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.datastore:datastore-preferences:1.1.3")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

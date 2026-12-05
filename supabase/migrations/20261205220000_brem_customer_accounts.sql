@@ -43,6 +43,7 @@ create table public.brem_loan_offers (
   term_unit text not null check (term_unit in ('DAYS','WEEKS','MONTHS','YEARS')),
   issued_at timestamptz not null default now(),
   due_at timestamptz not null,
+  disbursement_method text not null default 'CASH' check (disbursement_method in ('CASH','MPESA','AIRTEL_MONEY','TIGO_PESA','HALOPESA','OTHER')),
   service_provider_phone text not null default '',
   notes text not null default '',
   terms_snapshot jsonb not null,

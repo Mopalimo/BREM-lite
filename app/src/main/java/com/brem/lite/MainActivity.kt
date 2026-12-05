@@ -274,7 +274,9 @@ private fun NewLoanPreview(
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selectedCustomerId by rememberSaveable { mutableStateOf(0L) }
+    var customerName by rememberSaveable { mutableStateOf("") }
+    var customerPhone by rememberSaveable { mutableStateOf("") }
+    var customerNida by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var rate by rememberSaveable { mutableStateOf("") }
     var duration by rememberSaveable { mutableStateOf("3") }
@@ -284,7 +286,6 @@ private fun NewLoanPreview(
     var terms by rememberSaveable { mutableStateOf("") }
     var saving by rememberSaveable { mutableStateOf(false) }
 
-    val selectedCustomer = customers.firstOrNull { it.id == selectedCustomerId }
     val rateValue = rate.toBigDecimalOrNull()
     val durationValue = duration.toIntOrNull()
     val termUnit = runCatching { com.brem.lite.data.local.LoanTermUnit.valueOf(unit) }.getOrNull()
@@ -303,21 +304,18 @@ private fun NewLoanPreview(
         if (sw) "Tengeneza ofa ya mkopo" else "Create loan offer",
         if (sw) "Orodha ya wateja inatoka kwenye taarifa ulizohifadhi." else "Choose from customers saved on this device."
     ) {
-        if (customers.isEmpty()) {
-            EmptyState(if (sw) "Sajili mteja kwanza kwenye dashibodi ya mkopeshaji." else "Add a customer first from the lender dashboard.")
-        } else {
-            Text(if (sw) "Chagua mteja" else "Select customer", color = Muted, fontSize = 12.sp)
-            ChoiceRow(
-                customers.map { "${it.fullName} • ${it.phone}" },
-                selectedCustomer?.let { "${it.fullName} • ${it.phone}" } ?: ""
-            ) { chosen ->
-                selectedCustomerId = customers.firstOrNull { "${it.fullName} • ${it.phone}" == chosen }?.id ?: 0L
-            }
-        }
-        selectedCustomer?.let { customer ->
-            Field(if (sw) "Namba ya simu ya mteja" else "Customer phone number", customer.phone, readOnly = true) { }
-            Field(if (sw) "Namba ya NIDA ya mteja" else "Customer NIDA number", com.brem.lite.data.local.NidaCrypto.decrypt(customer.nidaNumber).takeLast(4).padStart(20, '•'), readOnly = true) { }
-        }
+        Text(if (sw) "Taarifa za mteja" else "Customer details", color = Emerald, fontWeight = FontWeight.Bold)
+        Field(if (sw) "Jina kamili la mteja" else "Customer full name", customerName) { customerName = it }
+        Field(if (sw) "Namba ya simu ya mteja" else "Customer phone number", customerPhone) { customerPhone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16) }
+        OutlinedTextField(
+            value = customerNida,
+            onValueChange = { customerNida = it.filter(Char::isDigit).take(20) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (sw) "Namba ya NIDA (tarakimu 20)" else "NIDA number (20 digits)") },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            supportingText = { Text(if (sw) "${customerNida.length}/20 • Itahifadhiwa kwa usimbaji fiche." else "${customerNida.length}/20 • Stored encrypted.") }
+        )
         Field(if (sw) "Kiasi cha mkopo (TZS)" else "Principal amount (TZS)", amount) { amount = it }
         Field(if (sw) "Riba kwa mwezi (%)" else "Monthly interest rate (%)", rate) { rate = it }
         Field(if (sw) "Muda" else "Duration", duration) { duration = it }
@@ -338,20 +336,39 @@ private fun NewLoanPreview(
             )
         }
         Button(
-            enabled = !saving && selectedCustomer != null && calculated != null,
+            enabled = !saving && customerName.isNotBlank() && customerPhone.filter(Char::isDigit).length >= 7 && customerNida.length == 20 && calculated != null,
             onClick = {
-                val customerId = selectedCustomerId
+                val cleanName = customerName.trim()
+                val cleanPhone = customerPhone.trim()
+                val cleanNida = customerNida.trim()
                 val principal = amount.toLongOrNull()
                 val rateBps = rateValue?.multiply(java.math.BigDecimal("100"))
                     ?.setScale(0, java.math.RoundingMode.HALF_UP)?.toInt()
                 val term = duration.toIntOrNull()
                 val unitValue = termUnit
-                if (customerId <= 0 || principal == null || rateBps == null || term == null || unitValue == null) {
-                    onPreview(if (sw) "Chagua mteja na jaza taarifa sahihi." else "Select a customer and enter valid loan details.")
+                if (cleanName.isBlank() || cleanPhone.filter(Char::isDigit).length < 7 || cleanNida.length != 20 ||
+                    principal == null || rateBps == null || term == null || unitValue == null) {
+                    onPreview(if (sw) "Jaza jina, simu na NIDA ya tarakimu 20 pamoja na taarifa sahihi za mkopo." else "Enter the customer's name, phone, 20-digit NIDA and valid loan details.")
                 } else {
                     saving = true
                     scope.launch {
                         try {
+                            val existing = database.customerDao().findByPhone(cleanPhone)
+                            val customerId = if (existing == null) {
+                                database.customerDao().insert(
+                                    com.brem.lite.data.local.CustomerEntity(
+                                        fullName = cleanName,
+                                        phone = cleanPhone,
+                                        nidaNumber = com.brem.lite.data.local.NidaCrypto.encrypt(cleanNida)
+                                    )
+                                )
+                            } else {
+                                val savedNida = com.brem.lite.data.local.NidaCrypto.decrypt(existing.nidaNumber)
+                                require(existing.fullName.equals(cleanName, ignoreCase = true) && savedNida == cleanNida) {
+                                    if (sw) "Namba ya simu imesajiliwa kwa jina au NIDA tofauti." else "This phone number is already registered with a different name or NIDA."
+                                }
+                                existing.id
+                            }
                             val loanId = com.brem.lite.data.local.LoanWorkflow(
                                 database.loanDao(), database.repaymentDao()
                             ).createLoanOffer(
@@ -368,9 +385,16 @@ private fun NewLoanPreview(
                                     serviceProviderPhone = providerPhone.trim()
                                 )
                             )
+                            customerName = ""
+                            customerPhone = ""
+                            customerNida = ""
+                            amount = ""
+                            rate = ""
+                            terms = ""
+                            providerPhone = ""
                             onPreview(
-                                if (sw) "OFA #$loanId imehifadhiwa kwenye simu na inasubiri mteja akubali. Haijatumwa kwenye simu nyingine." 
-                                else "Offer #$loanId saved locally and is awaiting customer acceptance. It has not been sent to another device."
+                                if (sw) "OFA #$loanId imehifadhiwa. Taarifa za mteja zimehifadhiwa kwa usalama; ofa inasubiri mteja akubali." 
+                                else "Offer #$loanId saved. Customer details are stored securely; the offer is awaiting customer acceptance."
                             )
                         } catch (error: Exception) {
                             onPreview(error.message ?: if (sw) "Imeshindikana kuhifadhi ofa." else "Could not save the offer.")

@@ -379,7 +379,7 @@ private fun NewLoanPreview(
                                 existing.id
                             }
                             val localCustomer = requireNotNull(database.customerDao().findById(customerId))
-                            var inviteUrl = localCustomer.inviteUrl
+                            var inviteUrl = ""
                             var cloudCustomerId = localCustomer.cloudCustomerId
                             if (cloudClient?.isConfigured == true) {
                                 if (cloudCustomerId.isBlank()) {
@@ -390,7 +390,7 @@ private fun NewLoanPreview(
                                     require(cloudCustomerId.isNotBlank() && customerCode.isNotBlank() && inviteUrl.startsWith("https://")) {
                                         "Server haikurudisha taarifa sahihi za mwaliko."
                                     }
-                                    database.customerDao().updateCloudDetails(customerId, cloudCustomerId, customerCode, inviteUrl)
+                                    database.customerDao().updateCloudDetails(customerId, cloudCustomerId, customerCode)
                                 }
                                 cloudClient.createLoanOffer(
                                     cloudCustomerId = cloudCustomerId,

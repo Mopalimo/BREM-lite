@@ -21,3 +21,5 @@ jobs:
           deno-version: v2.x
       - name: Type-check BREM Edge Functions
         run: deno check supabase/functions/*/index.ts
+      - name: Test invite security helpers
+        run: deno test supabase/tests

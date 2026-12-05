@@ -15,7 +15,6 @@ data class CustomerEntity(
     @ColumnInfo(defaultValue = "''") val nidaNumber: String = "",
     @ColumnInfo(defaultValue = "''") val cloudCustomerId: String = "",
     @ColumnInfo(defaultValue = "''") val customerCode: String = "",
-    @ColumnInfo(defaultValue = "''") val inviteUrl: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val isActive: Boolean = true
 )

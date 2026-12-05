@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 private val Navy = Color(0xFF10243A)
 private val Emerald = Color(0xFF159B70)
@@ -29,7 +30,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Surface(Modifier.fillMaxSize(), color = Canvas) { BremLiteStartScreen() }
+                Surface(Modifier.fillMaxSize(), color = Canvas) { BremLiteStartScreen((application as BremLiteApplication).database) }
             }
         }
     }
@@ -39,7 +40,7 @@ private enum class LenderPage { HOME, NEW_LOAN, PAYMENT_REVIEW }
 private enum class CustomerPage { HOME, LOAN_OFFER, REPORT_PAYMENT }
 
 @Composable
-private fun BremLiteStartScreen() {
+private fun BremLiteStartScreen(database: com.brem.lite.data.local.BremDatabase) {
     var language by rememberSaveable { mutableStateOf("sw") }
     var dashboard by rememberSaveable { mutableStateOf("lender") }
     var lenderPage by rememberSaveable { mutableStateOf(LenderPage.HOME.name) }
@@ -79,7 +80,7 @@ private fun BremLiteStartScreen() {
                 LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
                 Spacer(Modifier.height(14.dp))
                 when (LenderPage.valueOf(lenderPage)) {
-                    LenderPage.HOME -> LenderHome(sw)
+                    LenderPage.HOME -> LenderHome(sw, database)
                     LenderPage.NEW_LOAN -> NewLoanPreview(sw) { previewNotice = it }
                     LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw) { previewNotice = it }
                 }
@@ -122,13 +123,15 @@ private fun CustomerNavigation(sw: Boolean, selected: String, onSelect: (String)
 }
 
 @Composable
-private fun LenderHome(sw: Boolean) {
+private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase) {
     DashboardCard(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", if (sw) "Muhtasari wa mikopo yako" else "Your lending overview", listOf(
         (if (sw) "Wateja" else "Customers") to "—",
         (if (sw) "Mikopo hai" else "Active loans") to "—",
         (if (sw) "Salio la mikopo" else "Outstanding balance") to "TZS —",
         (if (sw) "Malipo yanayosubiri" else "Payments awaiting review") to "—"
     ))
+    Spacer(Modifier.height(12.dp))
+    CustomerRecordsPanel(database, sw)
     Spacer(Modifier.height(12.dp))
     InfoCard(if (sw) "Hatua inayofuata" else "Next step", if (sw) "Tengeneza ofa ya mkopo. Mteja ataiona na kuthibitisha kupokea fedha pamoja na masharti kabla mkopo haujaanza." else "Create a loan offer. The customer reviews the terms and confirms receipt before the loan becomes active.")
 }
@@ -329,6 +332,65 @@ private fun DashboardCard(title: String, subtitle: String, items: List<Pair<Stri
                     Text(item.second, color = if (index == 2) Emerald else Navy, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase, sw: Boolean) {
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf("") }
+
+    FormCard(
+        if (sw) "Wateja waliosajiliwa" else "Saved customers",
+        if (sw) "Taarifa huhifadhiwa kwenye simu hii." else "Records are stored locally on this device."
+    ) {
+        if (customers.isEmpty()) {
+            EmptyState(if (sw) "Bado hakuna mteja. Sajili mteja wa kwanza." else "No customers yet. Add your first customer.")
+        } else {
+            customers.forEach { customer ->
+                InfoCard(customer.fullName, customer.phone)
+            }
+        }
+        Field(if (sw) "Jina kamili la mteja" else "Customer full name", fullName) { fullName = it }
+        Field(if (sw) "Namba ya simu" else "Phone number", phone) { phone = it }
+        Button(
+            onClick = {
+                val cleanName = fullName.trim()
+                val cleanPhone = phone.trim()
+                if (cleanName.isBlank() || cleanPhone.length < 7) {
+                    message = if (sw) "Weka jina na namba sahihi ya simu." else "Enter a name and a valid phone number."
+                } else {
+                    scope.launch {
+                        try {
+                            database.customerDao().insert(
+                                com.brem.lite.data.local.CustomerEntity(
+                                    fullName = cleanName,
+                                    phone = cleanPhone
+                                )
+                            )
+                            fullName = ""
+                            phone = ""
+                            message = if (sw) "Mteja amehifadhiwa kwenye simu." else "Customer saved on this device."
+                        } catch (error: android.database.sqlite.SQLiteConstraintException) {
+                            message = if (sw) "Namba hii tayari imesajiliwa." else "This phone number is already registered."
+                        } catch (error: Exception) {
+                            message = if (sw) "Imeshindikana kuhifadhi. Jaribu tena." else "Could not save. Please try again."
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Emerald)
+        ) {
+            Text(if (sw) "Hifadhi Mteja" else "Save Customer")
+        }
+        if (message.isNotBlank()) {
+            Text(message, color = if (message.contains("saved", true) || message.contains("hifadhi", true)) Emerald else Amber, fontSize = 12.sp)
         }
     }
 }

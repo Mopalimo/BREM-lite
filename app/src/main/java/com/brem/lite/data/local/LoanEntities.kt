@@ -1,5 +1,6 @@
 package com.brem.lite.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -28,14 +29,14 @@ data class LoanEntity(
     val notes: String = "",
     val isClosed: Boolean = false,
     // Contract terms. termUnit supports DAYS, WEEKS, MONTHS or YEARS.
-    val termValue: Int = termMonths,
-    val termUnit: String = "MONTHS",
+    @ColumnInfo(defaultValue = "1") val termValue: Int = termMonths,
+    @ColumnInfo(defaultValue = "'MONTHS'") val termUnit: String = "MONTHS",
     val dueAt: Long? = null,
-    val disbursementMethod: String = "CASH",
+    @ColumnInfo(defaultValue = "'CASH'") val disbursementMethod: String = "CASH",
     // PENDING_CUSTOMER, ACCEPTED or DECLINED.
-    val acceptanceStatus: String = "PENDING_CUSTOMER",
+    @ColumnInfo(defaultValue = "'PENDING_CUSTOMER'") val acceptanceStatus: String = "PENDING_CUSTOMER",
     val customerAcceptedAt: Long? = null,
-    val customerResponseNote: String = ""
+    @ColumnInfo(defaultValue = "''") val customerResponseNote: String = ""
 )
 
 @Entity(tableName = "repayments", foreignKeys = [ForeignKey(
@@ -50,13 +51,13 @@ data class RepaymentEntity(
     val paidAt: Long,
     val note: String = "",
     val receiptReference: String? = null,
-    val paymentMethod: String = "CASH",
+    @ColumnInfo(defaultValue = "'CASH'") val paymentMethod: String = "CASH",
     // PENDING, CONFIRMED or DECLINED. Only CONFIRMED repayments reduce the balance.
-    val status: String = "PENDING",
-    val submittedAt: Long = System.currentTimeMillis(),
+    @ColumnInfo(defaultValue = "'PENDING'") val status: String = "PENDING",
+    @ColumnInfo(defaultValue = "0") val submittedAt: Long = System.currentTimeMillis(),
     // App-private copied evidence file path, not a public URL.
     val evidencePath: String? = null,
     val evidenceMessage: String? = null,
-    val reviewerNote: String = "",
+    @ColumnInfo(defaultValue = "''") val reviewerNote: String = "",
     val reviewedAt: Long? = null
 )

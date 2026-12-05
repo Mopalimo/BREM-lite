@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
 private val LocalBremDark = compositionLocalOf { false }
@@ -257,6 +258,7 @@ private fun NewLoanPreview(
     onPreview: (String) -> Unit
 ) {
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var selectedCustomerId by rememberSaveable { mutableStateOf(0L) }
     var amount by rememberSaveable { mutableStateOf("") }
@@ -606,6 +608,7 @@ private fun DashboardCard(title: String, subtitle: String, items: List<Pair<Stri
 @Composable
 private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase, sw: Boolean) {
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var fullName by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable { mutableStateOf("") }
@@ -620,7 +623,8 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
             EmptyState(if (sw) "Bado hakuna mteja. Sajili mteja wa kwanza." else "No customers yet. Add your first customer.")
         } else {
             customers.forEach { customer ->
-                InfoCard(customer.fullName, "${customer.phone} • NIDA: ${customer.nidaNumber.takeLast(4).padStart(customer.nidaNumber.length, '•')}")
+                val visibleNida = com.brem.lite.data.local.NidaCrypto.decrypt(customer.nidaNumber)
+                InfoCard(customer.fullName, "${customer.phone} • NIDA: ${visibleNida.takeLast(4).padStart(visibleNida.length, '•')}")
             }
         }
         Field(if (sw) "Jina kamili la mteja" else "Customer full name", fullName) { fullName = it }
@@ -640,7 +644,7 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
                                 com.brem.lite.data.local.CustomerEntity(
                                     fullName = cleanName,
                                     phone = cleanPhone,
-                                    nidaNumber = cleanNida
+                                    nidaNumber = com.brem.lite.data.local.NidaCrypto.encrypt(cleanNida)
                                 )
                             )
                             fullName = ""

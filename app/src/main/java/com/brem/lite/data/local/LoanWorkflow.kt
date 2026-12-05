@@ -13,7 +13,8 @@ data class LoanOfferInput(
     val termUnit: LoanTermUnit,
     val disbursementMethod: PaymentMethod,
     val issuedAt: Long = System.currentTimeMillis(),
-    val notes: String = ""
+    val notes: String = "",
+    val serviceProviderPhone: String = ""
 )
 
 /**
@@ -53,7 +54,8 @@ class LoanWorkflow(
                 termUnit = input.termUnit.name,
                 dueAt = dueAt,
                 disbursementMethod = input.disbursementMethod.name,
-                acceptanceStatus = "PENDING_CUSTOMER"
+                acceptanceStatus = "PENDING_CUSTOMER",
+                serviceProviderPhone = input.serviceProviderPhone.trim()
             )
         )
     }

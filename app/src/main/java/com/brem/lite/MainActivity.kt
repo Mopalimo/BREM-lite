@@ -81,7 +81,7 @@ private fun BremLiteStartScreen(database: com.brem.lite.data.local.BremDatabase)
                 Spacer(Modifier.height(14.dp))
                 when (LenderPage.valueOf(lenderPage)) {
                     LenderPage.HOME -> LenderHome(sw, database)
-                    LenderPage.NEW_LOAN -> NewLoanPreview(sw) { previewNotice = it }
+                    LenderPage.NEW_LOAN -> NewLoanPreview(sw, database) { previewNotice = it }
                     LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw) { previewNotice = it }
                 }
             } else {
@@ -155,36 +155,116 @@ private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Un
 }
 
 @Composable
-private fun NewLoanPreview(sw: Boolean, onPreview: (String) -> Unit) {
-    var customer by rememberSaveable { mutableStateOf("") }
+private fun NewLoanPreview(
+    sw: Boolean,
+    database: com.brem.lite.data.local.BremDatabase,
+    onPreview: (String) -> Unit
+) {
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var selectedCustomerId by rememberSaveable { mutableStateOf(0L) }
     var amount by rememberSaveable { mutableStateOf("") }
     var rate by rememberSaveable { mutableStateOf("") }
     var duration by rememberSaveable { mutableStateOf("3") }
     var unit by rememberSaveable { mutableStateOf("MONTHS") }
     var method by rememberSaveable { mutableStateOf("CASH") }
-    var dueDate by rememberSaveable { mutableStateOf("") }
     var terms by rememberSaveable { mutableStateOf("") }
-    FormCard(if (sw) "Tengeneza ofa ya mkopo" else "Create loan offer",
-        if (sw) "Mteja atapokea masharti haya kwenye dashibodi yake." else "The customer will review these terms in their dashboard.") {
-        Field(if (sw) "Jina la mteja" else "Customer name", customer) { customer = it }
-        Field(if (sw) "Kiasi cha mkopo (TZS)" else "Principal amount (TZS)", amount)
-            { amount = it }
+    var saving by rememberSaveable { mutableStateOf(false) }
+
+    val selectedCustomer = customers.firstOrNull { it.id == selectedCustomerId }
+    val rateValue = rate.toBigDecimalOrNull()
+    val durationValue = duration.toIntOrNull()
+    val termUnit = runCatching { com.brem.lite.data.local.LoanTermUnit.valueOf(unit) }.getOrNull()
+    val calculated = if (amount.toLongOrNull() != null && rateValue != null &&
+        durationValue != null && termUnit != null && amount.toLong() > 0 &&
+        rateValue >= java.math.BigDecimal.ZERO && durationValue > 0
+    ) runCatching {
+        val basisPoints = rateValue.multiply(java.math.BigDecimal("100"))
+            .setScale(0, java.math.RoundingMode.HALF_UP).intValueExact()
+        com.brem.lite.data.local.LoanInterestCalculator.calculate(
+            amount.toLong(), basisPoints, durationValue, termUnit
+        )
+    }.getOrNull() else null
+
+    FormCard(
+        if (sw) "Tengeneza ofa ya mkopo" else "Create loan offer",
+        if (sw) "Orodha ya wateja inatoka kwenye taarifa ulizohifadhi." else "Choose from customers saved on this device."
+    ) {
+        if (customers.isEmpty()) {
+            EmptyState(if (sw) "Sajili mteja kwanza kwenye dashibodi ya mkopeshaji." else "Add a customer first from the lender dashboard.")
+        } else {
+            Text(if (sw) "Chagua mteja" else "Select customer", color = Muted, fontSize = 12.sp)
+            ChoiceRow(
+                customers.map { "${it.fullName} • ${it.phone}" },
+                selectedCustomer?.let { "${it.fullName} • ${it.phone}" } ?: ""
+            ) { chosen ->
+                selectedCustomerId = customers.firstOrNull { "${it.fullName} • ${it.phone}" == chosen }?.id ?: 0L
+            }
+        }
+        Field(if (sw) "Kiasi cha mkopo (TZS)" else "Principal amount (TZS)", amount) { amount = it }
         Field(if (sw) "Riba kwa mwezi (%)" else "Monthly interest rate (%)", rate) { rate = it }
         Field(if (sw) "Muda" else "Duration", duration) { duration = it }
         Text(if (sw) "Kipimo cha muda" else "Term unit", color = Muted, fontSize = 12.sp)
         ChoiceRow(listOf("DAYS", "WEEKS", "MONTHS", "YEARS"), unit) { unit = it }
         Text(if (sw) "Njia ya kutoa fedha" else "Disbursement method", color = Muted, fontSize = 12.sp)
         ChoiceRow(listOf("CASH", "M-PESA"), method) { method = it }
-        Field(if (sw) "Tarehe ya mwisho (YYYY-MM-DD)" else "Final due date (YYYY-MM-DD)", dueDate) { dueDate = it }
         Field(if (sw) "Masharti / maelezo ya ziada" else "Extra terms / notes", terms, singleLine = false) { terms = it }
-        Button(onClick = {
-            if (customer.isBlank() || amount.toLongOrNull() == null || amount.toLong() <= 0 ||
-                rate.toBigDecimalOrNull() == null || rate.toBigDecimal() < java.math.BigDecimal.ZERO ||
-                duration.toIntOrNull() == null || duration.toInt() <= 0 || dueDate.isBlank()
-            ) onPreview(if (sw) "Jaza taarifa zote muhimu kwa usahihi." else "Please complete all required fields correctly.")
-            else onPreview(if (sw) "Muonekano wa ofa uko tayari kwa mapitio. Haijahifadhiwa wala kutumwa." else "Offer preview is ready for review. It has not been saved or sent.")
-        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
-            Text(if (sw) "Hakiki Ofa ya Mkopo" else "Preview Loan Offer")
+        if (calculated != null) {
+            InfoCard(
+                if (sw) "Makadirio ya jumla ya kulipa" else "Estimated total payable",
+                "TZS ${"%,d".format(calculated.totalPayable)}"
+            )
+            Text(
+                if (sw) "Riba ni ya flat/simple kwa asilimia ya kila mwezi. Siku na wiki hutumia mwezi wa siku 30." else "Interest is flat/simple at the monthly rate. Days and weeks use a 30-day month.",
+                color = Muted, fontSize = 11.sp
+            )
+        }
+        Button(
+            enabled = !saving && selectedCustomer != null && calculated != null,
+            onClick = {
+                val customerId = selectedCustomerId
+                val principal = amount.toLongOrNull()
+                val rateBps = rateValue?.multiply(java.math.BigDecimal("100"))
+                    ?.setScale(0, java.math.RoundingMode.HALF_UP)?.toInt()
+                val term = duration.toIntOrNull()
+                val unitValue = termUnit
+                if (customerId <= 0 || principal == null || rateBps == null || term == null || unitValue == null) {
+                    onPreview(if (sw) "Chagua mteja na jaza taarifa sahihi." else "Select a customer and enter valid loan details.")
+                } else {
+                    saving = true
+                    scope.launch {
+                        try {
+                            val loanId = com.brem.lite.data.local.LoanWorkflow(
+                                database.loanDao(), database.repaymentDao()
+                            ).createLoanOffer(
+                                com.brem.lite.data.local.LoanOfferInput(
+                                    customerId = customerId,
+                                    principalMinor = principal,
+                                    monthlyInterestBasisPoints = rateBps,
+                                    termValue = term,
+                                    termUnit = unitValue,
+                                    disbursementMethod = if (method == "M-PESA")
+                                        com.brem.lite.data.local.PaymentMethod.MPESA
+                                    else com.brem.lite.data.local.PaymentMethod.CASH,
+                                    notes = terms
+                                )
+                            )
+                            onPreview(
+                                if (sw) "OFA #$loanId imehifadhiwa kwenye simu na inasubiri mteja akubali. Haijatumwa kwenye simu nyingine." 
+                                else "Offer #$loanId saved locally and is awaiting customer acceptance. It has not been sent to another device."
+                            )
+                        } catch (error: Exception) {
+                            onPreview(error.message ?: if (sw) "Imeshindikana kuhifadhi ofa." else "Could not save the offer.")
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Emerald)
+        ) {
+            Text(if (saving) (if (sw) "Inahifadhi..." else "Saving...") else (if (sw) "Hifadhi Ofa ya Mkopo" else "Save Loan Offer"))
         }
     }
 }

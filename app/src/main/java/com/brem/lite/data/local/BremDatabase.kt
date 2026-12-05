@@ -1,6 +1,8 @@
 package com.brem.lite.data.local
 
 import androidx.room.*
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -79,18 +81,21 @@ abstract class BremDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE loans ADD COLUMN termUnit TEXT NOT NULL DEFAULT 'MONTHS'")
                 db.execSQL("ALTER TABLE loans ADD COLUMN dueAt INTEGER")
                 db.execSQL("ALTER TABLE loans ADD COLUMN disbursementMethod TEXT NOT NULL DEFAULT 'CASH'")
-                db.execSQL("ALTER TABLE loans ADD COLUMN acceptanceStatus TEXT NOT NULL DEFAULT 'ACCEPTED'")
+                db.execSQL("ALTER TABLE loans ADD COLUMN acceptanceStatus TEXT NOT NULL DEFAULT 'PENDING_CUSTOMER'")
                 db.execSQL("ALTER TABLE loans ADD COLUMN customerAcceptedAt INTEGER")
                 db.execSQL("ALTER TABLE loans ADD COLUMN customerResponseNote TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE loans SET termValue = termMonths")
+                db.execSQL("UPDATE loans SET acceptanceStatus = 'ACCEPTED'")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_loans_acceptanceStatus ON loans(acceptanceStatus)")
 
                 db.execSQL("ALTER TABLE repayments ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT 'CASH'")
-                db.execSQL("ALTER TABLE repayments ADD COLUMN status TEXT NOT NULL DEFAULT 'CONFIRMED'")
+                db.execSQL("ALTER TABLE repayments ADD COLUMN status TEXT NOT NULL DEFAULT 'PENDING'")
                 db.execSQL("ALTER TABLE repayments ADD COLUMN submittedAt INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE repayments ADD COLUMN evidencePath TEXT")
                 db.execSQL("ALTER TABLE repayments ADD COLUMN evidenceMessage TEXT")
                 db.execSQL("ALTER TABLE repayments ADD COLUMN reviewerNote TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE repayments ADD COLUMN reviewedAt INTEGER")
+                db.execSQL("UPDATE repayments SET status = 'CONFIRMED'")
                 db.execSQL("UPDATE repayments SET submittedAt = paidAt WHERE submittedAt = 0")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_repayments_status ON repayments(status)")
             }

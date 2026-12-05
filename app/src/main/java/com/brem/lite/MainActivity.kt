@@ -19,18 +19,53 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
-private val Navy = Color(0xFF10243A)
-private val Emerald = Color(0xFF159B70)
-private val Canvas = Color(0xFFF4F6F8)
-private val Muted = Color(0xFF687789)
-private val Amber = Color(0xFFB7791F)
+private val LocalBremDark = compositionLocalOf { false }
+private val Navy: Color @Composable get() = if (LocalBremDark.current) Color(0xFFE7EEF7) else Color(0xFF10243A)
+private val Emerald: Color @Composable get() = if (LocalBremDark.current) Color(0xFF52D6A5) else Color(0xFF159B70)
+private val Canvas: Color @Composable get() = if (LocalBremDark.current) Color(0xFF0B1420) else Color(0xFFF4F6F8)
+private val Muted: Color @Composable get() = if (LocalBremDark.current) Color(0xFFA6B4C5) else Color(0xFF687789)
+private val Amber: Color @Composable get() = if (LocalBremDark.current) Color(0xFFF0C36D) else Color(0xFFB7791F)
+private val CardSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF142235) else Color.White
+private val NoticeSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF17372F) else Color(0xFFEAF5F0)
 
 class MainActivity : ComponentActivity() {
+    private var darkMode by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val preferences = getSharedPreferences("brem_lite_preferences", MODE_PRIVATE)
+        darkMode = preferences.getBoolean("dark_mode", false)
         setContent {
-            MaterialTheme {
-                Surface(Modifier.fillMaxSize(), color = Canvas) { BremLiteStartScreen((application as BremLiteApplication).database) }
+            val useDark = darkMode
+            val colors = if (useDark) darkColorScheme(
+                primary = Color(0xFF52D6A5),
+                onPrimary = Color(0xFF08251B),
+                background = Color(0xFF0B1420),
+                surface = Color(0xFF142235),
+                onSurface = Color(0xFFE7EEF7),
+                onBackground = Color(0xFFE7EEF7)
+            ) else lightColorScheme(
+                primary = Color(0xFF159B70),
+                onPrimary = CardSurface,
+                background = Color(0xFFF4F6F8),
+                surface = CardSurface,
+                onSurface = Color(0xFF10243A),
+                onBackground = Color(0xFF10243A)
+            )
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(LocalBremDark provides useDark) {
+                    Surface(Modifier.fillMaxSize(), color = Canvas) {
+                        BremLiteStartScreen(
+                            (application as BremLiteApplication).database,
+                            darkMode = useDark,
+                            onToggleDarkMode = {
+                                val next = !darkMode
+                                darkMode = next
+                                preferences.edit().putBoolean("dark_mode", next).apply()
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -40,7 +75,11 @@ private enum class LenderPage { HOME, NEW_LOAN, PAYMENT_REVIEW }
 private enum class CustomerPage { HOME, LOAN_OFFER, REPORT_PAYMENT }
 
 @Composable
-private fun BremLiteStartScreen(database: com.brem.lite.data.local.BremDatabase) {
+private fun BremLiteStartScreen(
+    database: com.brem.lite.data.local.BremDatabase,
+    darkMode: Boolean,
+    onToggleDarkMode: () -> Unit
+) {
     var language by rememberSaveable { mutableStateOf("sw") }
     var dashboard by rememberSaveable { mutableStateOf("lender") }
     var lenderPage by rememberSaveable { mutableStateOf(LenderPage.HOME.name) }
@@ -51,7 +90,7 @@ private fun BremLiteStartScreen(database: com.brem.lite.data.local.BremDatabase)
 
     Column(Modifier.fillMaxSize().background(Canvas)) {
         Row(
-            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth().background(CardSurface).padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -59,8 +98,17 @@ private fun BremLiteStartScreen(database: com.brem.lite.data.local.BremDatabase)
                 Text("BREM LITE", color = Navy, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text(if (sw) "Usimamizi wa mikopo" else "Loan management", color = Muted, fontSize = 13.sp)
             }
-            TextButton(onClick = { language = if (sw) "en" else "sw" }) {
-                Text(if (sw) "EN" else "SW", color = Emerald, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { language = if (sw) "en" else "sw" }) {
+                    Text(if (sw) "EN" else "SW", color = Emerald, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onToggleDarkMode) {
+                    Text(
+                        if (darkMode) (if (sw) "MWANGA" else "LIGHT") else (if (sw) "GIZA" else "DARK"),
+                        color = Emerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
@@ -446,7 +494,7 @@ private fun PaymentReviewPreview(sw: Boolean, database: com.brem.lite.data.local
 
 @Composable
 private fun FormCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text(subtitle, color = Muted, fontSize = 13.sp)
@@ -503,7 +551,7 @@ private fun EmptyState(message: String) {
 private fun NavChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
         shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (selected) Navy else Color.White, contentColor = if (selected) Color.White else Navy
+            containerColor = if (selected) Navy else CardSurface, contentColor = if (selected) CardSurface else Navy
         )) {
         Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
@@ -512,14 +560,14 @@ private fun NavChip(label: String, selected: Boolean, modifier: Modifier = Modif
 @Composable
 private fun DashboardChoice(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Button(onClick = onClick, modifier = modifier.height(48.dp), shape = RoundedCornerShape(14.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = if (selected) Navy else Color.White, contentColor = if (selected) Color.White else Navy)) {
+        colors = ButtonDefaults.buttonColors(containerColor = if (selected) Navy else CardSurface, contentColor = if (selected) CardSurface else Navy)) {
         Text(label, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 private fun DashboardCard(title: String, subtitle: String, items: List<Pair<String, String>>) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White), elevation = CardDefaults.cardElevation(2.dp)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface), elevation = CardDefaults.cardElevation(2.dp)) {
         Column(Modifier.padding(18.dp)) {
             Text(title, color = Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))

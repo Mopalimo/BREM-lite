@@ -27,7 +27,7 @@ Deno.serve(async (req) => {
   const bearer = req.headers.get("Authorization") ?? "";
   if (!bearer.startsWith("Bearer ")) return json(401, { error: "Lender sign-in is required." });
   const url = Deno.env.get("SUPABASE_URL");
-  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const secret = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY"));
   if (!url || !secret) return json(500, { error: "BREM cloud service is not configured." });
   const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: authData, error: authError } = await admin.auth.getUser(bearer.slice(7));

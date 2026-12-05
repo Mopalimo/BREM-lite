@@ -37,3 +37,58 @@ The current calculation helper uses flat/simple interest at the agreed monthly r
 Open this repository in Android Studio with JDK 17 and Android SDK 35 installed, then sync the Gradle project and run the app configuration.
 
 The project is at its foundation stage. Invitation activation, authenticated multi-user synchronization, full payment-evidence picker/review UI, immutable audit-event history, backup/restore, automated tests and release APK verification remain to be completed.
+
+
+## BREM customer accounts and invitations
+
+BREM uses a **separate Supabase project** for cloud customer accounts. Do not point this app at the GUNX SMART BUSINESS Supabase project.
+
+### Account flow
+
+- A lender registers with their email and password. A database trigger creates the lender profile.
+- The lender saves a customer's name and phone locally. NIDA remains encrypted on the lender's device and is never included in the customer invitation request.
+- The lender creates a one-time invitation. The server returns a customer ID such as `BRM-A1B2C3D4` and a shareable HTTPS link.
+- The invitation expires after 72 hours. The customer opens it in BREM Lite and creates their own password.
+- The customer signs in with their BREM customer ID and password. There is no open customer self-registration.
+- Customers see only their own cloud profile and loan offers. They cannot switch into the lender dashboard.
+- The customer must review the loan terms and confirm them before the offer becomes accepted. Accepted terms are immutable; a change requires a new offer.
+- The lender's local Room records remain offline-first. Cloud account and loan-offer actions require a configured BREM backend and an authenticated lender session.
+
+### Cloud setup (separate project required)
+
+1. Create a new Supabase project specifically for BREM Lite. Keep GUNX's existing project separate.
+2. Apply `supabase/migrations/20261205220000_brem_customer_accounts.sql`.
+3. Deploy the functions under `supabase/functions/`:
+   - `create-customer-invite`
+   - `customer-invite`
+   - `accept-customer-invite`
+   - `create-loan-offer`
+   - `respond-loan-offer`
+4. Keep `SUPABASE_SERVICE_ROLE_KEY` (or the project's server-side secret equivalent) only in Supabase Edge Function secrets. Never add it to Android, GitHub source, or a public build variable.
+5. Configure the Android redirect scheme `brem-lite://invite` only in the Android app. The invite landing page opens this deep link.
+6. Set the Android build properties locally or in the build environment:
+   - `BREM_SUPABASE_URL`
+   - `BREM_SUPABASE_PUBLISHABLE_KEY`
+
+Example local Gradle properties (keep this file out of Git):
+```properties
+BREM_SUPABASE_URL=https://YOUR-BREM-PROJECT.supabase.co
+BREM_SUPABASE_PUBLISHABLE_KEY=sb_publishable_YOUR_KEY
+```
+
+The public customer-invite landing page and invite-acceptance function are configured with JWT verification disabled because the invitation token is their one-time credential. The lender and loan functions require a signed-in user JWT. The service secret is used only inside those trusted functions.
+
+### Verification checklist
+
+- Register two different lender accounts; each must see only their own customers.
+- Create an invitation; verify it expires after 72 hours and a resend invalidates the older pending link.
+- Activate an invitation on a second Android device; verify the customer chooses their own password and receives the generated BREM ID.
+- Attempt to reuse the same invitation; it must be rejected.
+- Sign in as the customer; verify only that customer's profile and offers appear.
+- Attempt to sign in as a customer and access lender-only screens or another customer's offer; it must be denied.
+- Accept an offer; verify the response timestamp and accepted terms hash are saved.
+- Try to change accepted loan terms; the database trigger must reject the change.
+- Confirm NIDA is not sent to the cloud or included in the invitation URL.
+- Test the lender's offline local records with internet disabled.
+
+**Deployment status:** The schema and function source are in this repository. They are not deployed yet because the only connected Supabase project belongs to GUNX SMART BUSINESS and must not be reused for BREM.

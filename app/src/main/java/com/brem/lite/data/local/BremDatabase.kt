@@ -25,19 +25,21 @@ interface LoanDao {
     fun observeLoansAwaitingCustomerAcceptance(): Flow<List<LoanEntity>>
     @Query("SELECT * FROM loans WHERE id = :loanId LIMIT 1")
     suspend fun findById(loanId: Long): LoanEntity?
+    @Query("SELECT * FROM loans WHERE id = :loanId AND customerId = :customerId LIMIT 1")
+    suspend fun findByIdForCustomer(loanId: Long, customerId: Long): LoanEntity?
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(loan: LoanEntity): Long
     @Query("""
         UPDATE loans SET acceptanceStatus = 'ACCEPTED', customerAcceptedAt = :acceptedAt,
         customerResponseNote = :note
-        WHERE id = :loanId AND acceptanceStatus = 'PENDING_CUSTOMER'
+        WHERE id = :loanId AND customerId = :customerId AND acceptanceStatus = 'PENDING_CUSTOMER'
     """)
-    suspend fun acceptLoan(loanId: Long, acceptedAt: Long, note: String = ""): Int
+    suspend fun acceptLoan(loanId: Long, customerId: Long, acceptedAt: Long, note: String = ""): Int
     @Query("""
         UPDATE loans SET acceptanceStatus = 'DECLINED', customerResponseNote = :reason
-        WHERE id = :loanId AND acceptanceStatus = 'PENDING_CUSTOMER'
+        WHERE id = :loanId AND customerId = :customerId AND acceptanceStatus = 'PENDING_CUSTOMER'
     """)
-    suspend fun declineLoan(loanId: Long, reason: String): Int
+    suspend fun declineLoan(loanId: Long, customerId: Long, reason: String): Int
 }
 
 @Dao

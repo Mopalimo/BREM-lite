@@ -22,6 +22,7 @@ private val Navy = Color(0xFF10243A)
 private val Emerald = Color(0xFF159B70)
 private val Canvas = Color(0xFFF4F6F8)
 private val Muted = Color(0xFF687789)
+private val Amber = Color(0xFFB7791F)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,16 +35,25 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private enum class LenderPage { HOME, NEW_LOAN, PAYMENT_REVIEW }
+private enum class CustomerPage { HOME, LOAN_OFFER, REPORT_PAYMENT }
+
 @Composable
 private fun BremLiteStartScreen() {
     var language by rememberSaveable { mutableStateOf("sw") }
-    var dashboard by rememberSaveable { mutableStateOf("admin") }
+    var dashboard by rememberSaveable { mutableStateOf("lender") }
+    var lenderPage by rememberSaveable { mutableStateOf(LenderPage.HOME.name) }
+    var customerPage by rememberSaveable { mutableStateOf(CustomerPage.HOME.name) }
     var customerName by rememberSaveable { mutableStateOf("") }
+    var previewNotice by rememberSaveable { mutableStateOf("") }
     val sw = language == "sw"
-    Column(
-        Modifier.fillMaxSize().background(Canvas).verticalScroll(rememberScrollState()).padding(20.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+
+    Column(Modifier.fillMaxSize().background(Canvas)) {
+        Row(
+            Modifier.fillMaxWidth().background(Color.White).padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Column {
                 Text("BREM LITE", color = Navy, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text(if (sw) "Usimamizi wa mikopo" else "Loan management", color = Muted, fontSize = 13.sp)
@@ -52,57 +62,248 @@ private fun BremLiteStartScreen() {
                 Text(if (sw) "EN" else "SW", color = Emerald, fontWeight = FontWeight.Bold)
             }
         }
-        Spacer(Modifier.height(24.dp))
-        Text(if (sw) "Karibu kwenye BREM Lite" else "Welcome to BREM Lite", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text(if (sw) "Chagua aina ya dashibodi ya kuangalia." else "Choose a dashboard to preview.", color = Muted, fontSize = 14.sp)
-        Spacer(Modifier.height(20.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DashboardChoice(if (sw) "Mkopeshaji" else "Lender", dashboard == "admin", Modifier.weight(1f)) { dashboard = "admin" }
-            DashboardChoice(if (sw) "Mteja" else "Customer", dashboard == "customer", Modifier.weight(1f)) { dashboard = "customer" }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
+            Text(if (sw) "Karibu kwenye BREM Lite" else "Welcome to BREM Lite", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Chagua dashibodi ya kuangalia." else "Choose a dashboard to preview.", color = Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardChoice(if (sw) "Mkopeshaji" else "Lender", dashboard == "lender", Modifier.weight(1f)) {
+                    dashboard = "lender"; previewNotice = ""
+                }
+                DashboardChoice(if (sw) "Mteja" else "Customer", dashboard == "customer", Modifier.weight(1f)) {
+                    dashboard = "customer"; previewNotice = ""
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            if (dashboard == "lender") {
+                LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
+                Spacer(Modifier.height(14.dp))
+                when (LenderPage.valueOf(lenderPage)) {
+                    LenderPage.HOME -> LenderHome(sw)
+                    LenderPage.NEW_LOAN -> NewLoanPreview(sw) { previewNotice = it }
+                    LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw) { previewNotice = it }
+                }
+            } else {
+                CustomerNavigation(sw, customerPage) { customerPage = it; previewNotice = "" }
+                Spacer(Modifier.height(14.dp))
+                when (CustomerPage.valueOf(customerPage)) {
+                    CustomerPage.HOME -> CustomerHome(sw, customerName, { customerName = it })
+                    CustomerPage.LOAN_OFFER -> LoanOfferPreview(sw) { previewNotice = it }
+                    CustomerPage.REPORT_PAYMENT -> RepaymentReportPreview(sw) { previewNotice = it }
+                }
+            }
+            if (previewNotice.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                NoticeCard(previewNotice)
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+            Text(if (sw) "Muonekano wa majaribio. Taarifa hazijahifadhiwa bado." else "Interactive preview. Entries are not saved yet.", color = Muted, fontSize = 12.sp)
         }
-        Spacer(Modifier.height(18.dp))
-        if (dashboard == "admin") {
-            DashboardCard(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", if (sw) "Muhtasari wa biashara yako ya mikopo" else "Your lending overview", listOf(
-                (if (sw) "Wateja" else "Customers") to "—",
-                (if (sw) "Mikopo iliyotolewa" else "Loans issued") to "TZS —",
-                (if (sw) "Deni lililobaki" else "Outstanding") to "TZS —",
-                (if (sw) "Marejesho yaliyopokelewa" else "Repayments received") to "TZS —"
-            ))
-        } else {
-            Text(
-                if (customerName.isBlank()) {
-                    if (sw) "Habari, jina la mteja!" else "Hello, customer!"
-                } else {
-                    if (sw) "Habari, ${customerName.trim()}!" else "Hello, ${customerName.trim()}!"
-                },
-                color = Navy,
-                fontSize = 23.sp,
-                fontWeight = FontWeight.Bold
-            )
-            Spacer(Modifier.height(12.dp))
-            OutlinedTextField(
-                value = customerName,
-                onValueChange = { customerName = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text(if (sw) "Jina la mteja" else "Customer name") },
-                placeholder = { Text(if (sw) "Andika jina lililosajiliwa" else "Enter registered name") }
-            )
-            Spacer(Modifier.height(14.dp))
-            DashboardCard(if (sw) "Dashibodi yangu" else "My dashboard", if (sw) "Taarifa zako binafsi za mkopo" else "Your private loan information", listOf(
-                (if (sw) "Mkopo wa awali" else "Original loan") to "TZS —",
-                (if (sw) "Jumla ya kulipa" else "Total payable") to "TZS —",
-                (if (sw) "Uliyolipa" else "Total paid") to "TZS —",
-                (if (sw) "Salio" else "Balance") to "TZS —"
-            ))
-            Spacer(Modifier.height(10.dp))
-            Text(if (sw) "Ufikiaji wa mteja utatumia mwaliko wa mkopeshaji pekee." else "Customer access will be invitation-only.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun LenderNavigation(sw: Boolean, selected: String, onSelect: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        NavChip(if (sw) "Muhtasari" else "Overview", selected == LenderPage.HOME.name, Modifier.weight(1f)) { onSelect(LenderPage.HOME.name) }
+        NavChip(if (sw) "Mkopo mpya" else "New loan", selected == LenderPage.NEW_LOAN.name, Modifier.weight(1f)) { onSelect(LenderPage.NEW_LOAN.name) }
+        NavChip(if (sw) "Hakiki malipo" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.weight(1f)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
+    }
+}
+
+@Composable
+private fun CustomerNavigation(sw: Boolean, selected: String, onSelect: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        NavChip(if (sw) "Nyumbani" else "Home", selected == CustomerPage.HOME.name, Modifier.weight(1f)) { onSelect(CustomerPage.HOME.name) }
+        NavChip(if (sw) "Ofa ya mkopo" else "Loan offer", selected == CustomerPage.LOAN_OFFER.name, Modifier.weight(1f)) { onSelect(CustomerPage.LOAN_OFFER.name) }
+        NavChip(if (sw) "Ripoti malipo" else "Report payment", selected == CustomerPage.REPORT_PAYMENT.name, Modifier.weight(1f)) { onSelect(CustomerPage.REPORT_PAYMENT.name) }
+    }
+}
+
+@Composable
+private fun LenderHome(sw: Boolean) {
+    DashboardCard(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", if (sw) "Muhtasari wa mikopo yako" else "Your lending overview", listOf(
+        (if (sw) "Wateja" else "Customers") to "—",
+        (if (sw) "Mikopo hai" else "Active loans") to "—",
+        (if (sw) "Salio la mikopo" else "Outstanding balance") to "TZS —",
+        (if (sw) "Malipo yanayosubiri" else "Payments awaiting review") to "—"
+    ))
+    Spacer(Modifier.height(12.dp))
+    InfoCard(if (sw) "Hatua inayofuata" else "Next step", if (sw) "Tengeneza ofa ya mkopo. Mteja ataiona na kuthibitisha kupokea fedha pamoja na masharti kabla mkopo haujaanza." else "Create a loan offer. The customer reviews the terms and confirms receipt before the loan becomes active.")
+}
+
+@Composable
+private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Unit) {
+    Text(if (name.isBlank()) { if (sw) "Habari, mteja!" else "Hello, customer!" } else { if (sw) "Habari, ${name.trim()}!" else "Hello, ${name.trim()}!" },
+        color = Navy, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(10.dp))
+    OutlinedTextField(value = name, onValueChange = onNameChange, modifier = Modifier.fillMaxWidth(), singleLine = true,
+        label = { Text(if (sw) "Jina lako" else "Your name") })
+    Spacer(Modifier.height(12.dp))
+    DashboardCard(if (sw) "Dashibodi yangu" else "My dashboard", if (sw) "Taarifa zako binafsi za mkopo" else "Your private loan information", listOf(
+        (if (sw) "Mkopo wa awali" else "Original loan") to "TZS —",
+        (if (sw) "Jumla ya kulipa" else "Total payable") to "TZS —",
+        (if (sw) "Uliyolipa" else "Confirmed paid") to "TZS —",
+        (if (sw) "Salio" else "Balance") to "TZS —"
+    ))
+    Spacer(Modifier.height(10.dp))
+    Text(if (sw) "Unaingia kupitia mwaliko wa mkopeshaji pekee." else "You access your account through a lender invitation.", color = Muted, fontSize = 12.sp)
+}
+
+@Composable
+private fun NewLoanPreview(sw: Boolean, onPreview: (String) -> Unit) {
+    var customer by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var rate by rememberSaveable { mutableStateOf("") }
+    var duration by rememberSaveable { mutableStateOf("3") }
+    var unit by rememberSaveable { mutableStateOf("MONTHS") }
+    var method by rememberSaveable { mutableStateOf("CASH") }
+    var dueDate by rememberSaveable { mutableStateOf("") }
+    var terms by rememberSaveable { mutableStateOf("") }
+    FormCard(if (sw) "Tengeneza ofa ya mkopo" else "Create loan offer",
+        if (sw) "Mteja atapokea masharti haya kwenye dashibodi yake." else "The customer will review these terms in their dashboard.") {
+        Field(if (sw) "Jina la mteja" else "Customer name", customer) { customer = it }
+        Field(if (sw) "Kiasi cha mkopo (TZS)" else "Principal amount (TZS)", amount)
+            { amount = it }
+        Field(if (sw) "Riba kwa mwezi (%)" else "Monthly interest rate (%)", rate) { rate = it }
+        Field(if (sw) "Muda" else "Duration", duration) { duration = it }
+        Text(if (sw) "Kipimo cha muda" else "Term unit", color = Muted, fontSize = 12.sp)
+        ChoiceRow(listOf("DAYS", "WEEKS", "MONTHS", "YEARS"), unit) { unit = it }
+        Text(if (sw) "Njia ya kutoa fedha" else "Disbursement method", color = Muted, fontSize = 12.sp)
+        ChoiceRow(listOf("CASH", "M-PESA"), method) { method = it }
+        Field(if (sw) "Tarehe ya mwisho (YYYY-MM-DD)" else "Final due date (YYYY-MM-DD)", dueDate) { dueDate = it }
+        Field(if (sw) "Masharti / maelezo ya ziada" else "Extra terms / notes", terms, singleLine = false) { terms = it }
+        Button(onClick = {
+            if (customer.isBlank() || amount.toLongOrNull() == null || amount.toLong() <= 0 ||
+                rate.toBigDecimalOrNull() == null || rate.toBigDecimal() < java.math.BigDecimal.ZERO ||
+                duration.toIntOrNull() == null || duration.toInt() <= 0 || dueDate.isBlank()
+            ) onPreview(if (sw) "Jaza taarifa zote muhimu kwa usahihi." else "Please complete all required fields correctly.")
+            else onPreview(if (sw) "Muonekano wa ofa uko tayari kwa mapitio. Haijahifadhiwa wala kutumwa." else "Offer preview is ready for review. It has not been saved or sent.")
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
+            Text(if (sw) "Hakiki Ofa ya Mkopo" else "Preview Loan Offer")
         }
-        Spacer(Modifier.height(22.dp))
-        Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp)
-        Spacer(Modifier.height(6.dp))
-        Text(if (sw) "Msingi wa awali. Hakuna taarifa za mfano zilizowekwa." else "Initial foundation. No sample records are included.", color = Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+private fun LoanOfferPreview(sw: Boolean, onPreview: (String) -> Unit) {
+    FormCard(if (sw) "Ombi / Ofa ya mkopo" else "Loan offer",
+        if (sw) "Kagua masharti na uthibitishe kupokea fedha." else "Review the terms and acknowledge receipt of funds.") {
+        InfoCard(if (sw) "Taarifa za mkopo" else "Loan terms", "TZS —  •  —% / month  •  — months")
+        InfoCard(if (sw) "Tarehe ya mwisho" else "Final due date", "—")
+        InfoCard(if (sw) "Njia ya kupokea fedha" else "Disbursement method", "—")
+        Button(onClick = { onPreview(if (sw) "Uthibitisho umeonyeshwa kama mfano tu; hakuna mkopo ulioanzishwa." else "Acknowledgement is preview-only; no loan was activated.") },
+            modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
+            Text(if (sw) "NIMEPOKEA NA KUKUBALI" else "CONFIRM RECEIVED & ACCEPT")
+        }
+        OutlinedButton(onClick = { onPreview(if (sw) "Sababu ya kukataa inahitajika kabla ya kutuma." else "A decline reason is required before submission.") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (sw) "SIJAPOKEA / KATAA" else "NOT RECEIVED / DECLINE")
+        }
+    }
+}
+
+@Composable
+private fun RepaymentReportPreview(sw: Boolean, onPreview: (String) -> Unit) {
+    var amount by rememberSaveable { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf("") }
+    var method by rememberSaveable { mutableStateOf("CASH") }
+    var reference by rememberSaveable { mutableStateOf("") }
+    var evidence by rememberSaveable { mutableStateOf("") }
+    FormCard(if (sw) "Ripoti Malipo Yangu" else "Report My Payment",
+        if (sw) "Taarifa hizi zitakaguliwa na mkopeshaji." else "Your lender will review this payment report.") {
+        Field(if (sw) "Kiasi ulicholipa (TZS)" else "Amount paid (TZS)", amount) { amount = it }
+        Field(if (sw) "Tarehe ya malipo (YYYY-MM-DD)" else "Payment date (YYYY-MM-DD)", date) { date = it }
+        Text(if (sw) "Njia ya malipo" else "Payment method", color = Muted, fontSize = 12.sp)
+        ChoiceRow(listOf("CASH", "M-PESA", "AIRTEL", "TIGO", "HALOPESA", "OTHER"), method) { method = it }
+        Field(if (sw) "Namba ya muamala (ikiwa ipo)" else "Transaction reference (optional)", reference) { reference = it }
+        Field(if (sw) "Ujumbe wa SMS / maelezo ya ushahidi" else "Pasted SMS / evidence description", evidence, singleLine = false) { evidence = it }
+        Text(if (sw) "Picha ya risiti itaongezwa hapa katika hatua ya kuunganisha faili." else "Receipt image upload will be connected in the evidence attachment step.", color = Muted, fontSize = 12.sp)
+        Button(onClick = {
+            if (amount.toLongOrNull() == null || amount.toLong() <= 0 || date.isBlank() ||
+                (method != "CASH" && reference.isBlank() && evidence.isBlank())
+            ) onPreview(if (sw) "Weka kiasi, tarehe na ushahidi unaofaa wa malipo." else "Enter an amount, date and suitable payment evidence.")
+            else onPreview(if (sw) "Ripoti imehakikiwa kwenye muonekano tu; haijahifadhiwa wala kutumwa." else "Report validated in preview only; it has not been saved or sent.")
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
+            Text(if (sw) "Wasilisha Ripoti ya Malipo" else "Submit Payment Report")
+        }
+    }
+}
+
+@Composable
+private fun PaymentReviewPreview(sw: Boolean, onPreview: (String) -> Unit) {
+    FormCard(if (sw) "Malipo yanayosubiri uhakiki" else "Payments awaiting review",
+        if (sw) "Hakiki kiasi, tarehe na ushahidi kabla ya kuthibitisha." else "Review amount, date and evidence before confirming.") {
+        EmptyState(if (sw) "Hakuna ripoti za malipo zinazosubiri." else "There are no payment reports awaiting review.")
+        Text(if (sw) "Malipo yaliyosubiri au kukataliwa hayapunguzi salio." else "Pending or declined reports do not reduce the balance.", color = Muted, fontSize = 12.sp)
+        OutlinedButton(onClick = { onPreview(if (sw) "Uhakiki wa malipo utaonekana hapa ripoti itakapowasilishwa." else "Payment review details will appear here when a report is submitted.") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (sw) "Jinsi uhakiki unavyofanya kazi" else "How verification works")
+        }
+    }
+}
+
+@Composable
+private fun FormCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Muted, fontSize = 13.sp)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, singleLine: Boolean = true, onChange: (String) -> Unit) {
+    OutlinedTextField(value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) }, singleLine = singleLine, minLines = if (singleLine) 1 else 3)
+}
+
+@Composable
+private fun ChoiceRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.chunked(3).forEach { group ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                group.forEach { option ->
+                    FilterChip(selected = selected == option, onClick = { onSelect(option) }, label = { Text(option, fontSize = 11.sp) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeCard(message: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF5F0)), shape = RoundedCornerShape(14.dp)) {
+        Text(message, Modifier.padding(14.dp), color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, detail: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text(title, color = Muted, fontSize = 12.sp)
+            Text(detail, color = Navy, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(message: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("—", color = Muted, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(message, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun NavChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (selected) Navy else Color.White, contentColor = if (selected) Color.White else Navy
+        )) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 

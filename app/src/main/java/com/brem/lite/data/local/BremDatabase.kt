@@ -19,21 +19,81 @@ interface LoanDao {
     fun observeLoans(): Flow<List<LoanEntity>>
     @Query("SELECT * FROM loans WHERE customerId = :customerId ORDER BY issuedAt DESC")
     fun observeLoansForCustomer(customerId: Long): Flow<List<LoanEntity>>
+    @Query("SELECT * FROM loans WHERE acceptanceStatus = 'PENDING_CUSTOMER' ORDER BY issuedAt ASC")
+    fun observeLoansAwaitingCustomerAcceptance(): Flow<List<LoanEntity>>
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(loan: LoanEntity): Long
+    @Query("""
+        UPDATE loans SET acceptanceStatus = 'ACCEPTED', customerAcceptedAt = :acceptedAt,
+        customerResponseNote = :note
+        WHERE id = :loanId AND acceptanceStatus = 'PENDING_CUSTOMER'
+    """)
+    suspend fun acceptLoan(loanId: Long, acceptedAt: Long, note: String = ""): Int
+    @Query("""
+        UPDATE loans SET acceptanceStatus = 'DECLINED', customerResponseNote = :reason
+        WHERE id = :loanId AND acceptanceStatus = 'PENDING_CUSTOMER'
+    """)
+    suspend fun declineLoan(loanId: Long, reason: String): Int
 }
 
 @Dao
 interface RepaymentDao {
-    @Query("SELECT * FROM repayments WHERE loanId = :loanId ORDER BY paidAt DESC")
+    @Query("SELECT * FROM repayments WHERE loanId = :loanId ORDER BY submittedAt DESC")
     fun observeForLoan(loanId: Long): Flow<List<RepaymentEntity>>
+    @Query("SELECT * FROM repayments WHERE status = 'PENDING' ORDER BY submittedAt ASC")
+    fun observePendingVerifications(): Flow<List<RepaymentEntity>>
+    @Query("SELECT COALESCE(SUM(amountMinor), 0) FROM repayments WHERE loanId = :loanId AND status = 'CONFIRMED'")
+    fun observeConfirmedTotal(loanId: Long): Flow<Long>
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(repayment: RepaymentEntity): Long
+    @Query("""
+        UPDATE repayments SET status = 'CONFIRMED', reviewerNote = :note, reviewedAt = :reviewedAt
+        WHERE id = :repaymentId AND status = 'PENDING'
+    """)
+    suspend fun confirm(repaymentId: Long, reviewedAt: Long, note: String = ""): Int
+    @Query("""
+        UPDATE repayments SET status = 'DECLINED', reviewerNote = :reason, reviewedAt = :reviewedAt
+        WHERE id = :repaymentId AND status = 'PENDING'
+    """)
+    suspend fun decline(repaymentId: Long, reviewedAt: Long, reason: String): Int
 }
 
-@Database(entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class], version = 1, exportSchema = true)
+@Database(
+    entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class],
+    version = 2,
+    exportSchema = true
+)
 abstract class BremDatabase : RoomDatabase() {
     abstract fun customerDao(): CustomerDao
     abstract fun loanDao(): LoanDao
     abstract fun repaymentDao(): RepaymentDao
+
+    companion object {
+        /**
+         * Register this migration in every Room.databaseBuilder(...).addMigrations(MIGRATION_1_2).
+         * Existing customer, loan and repayment rows are preserved.
+         */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE loans ADD COLUMN termValue INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE loans ADD COLUMN termUnit TEXT NOT NULL DEFAULT 'MONTHS'")
+                db.execSQL("ALTER TABLE loans ADD COLUMN dueAt INTEGER")
+                db.execSQL("ALTER TABLE loans ADD COLUMN disbursementMethod TEXT NOT NULL DEFAULT 'CASH'")
+                db.execSQL("ALTER TABLE loans ADD COLUMN acceptanceStatus TEXT NOT NULL DEFAULT 'ACCEPTED'")
+                db.execSQL("ALTER TABLE loans ADD COLUMN customerAcceptedAt INTEGER")
+                db.execSQL("ALTER TABLE loans ADD COLUMN customerResponseNote TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_loans_acceptanceStatus ON loans(acceptanceStatus)")
+
+                db.execSQL("ALTER TABLE repayments ADD COLUMN paymentMethod TEXT NOT NULL DEFAULT 'CASH'")
+                db.execSQL("ALTER TABLE repayments ADD COLUMN status TEXT NOT NULL DEFAULT 'CONFIRMED'")
+                db.execSQL("ALTER TABLE repayments ADD COLUMN submittedAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE repayments ADD COLUMN evidencePath TEXT")
+                db.execSQL("ALTER TABLE repayments ADD COLUMN evidenceMessage TEXT")
+                db.execSQL("ALTER TABLE repayments ADD COLUMN reviewerNote TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE repayments ADD COLUMN reviewedAt INTEGER")
+                db.execSQL("UPDATE repayments SET submittedAt = paidAt WHERE submittedAt = 0")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_repayments_status ON repayments(status)")
+            }
+        }
+    }
 }

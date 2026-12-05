@@ -29,6 +29,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -36,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.brem.lite.data.cloud.BremCloudClient
 import com.brem.lite.data.cloud.BremCloudException
 import com.brem.lite.data.cloud.BremCloudSession
+import com.brem.lite.data.local.BremDatabase
 import com.brem.lite.data.local.LoanInterestCalculator
 import com.brem.lite.data.local.LoanTermUnit
 import kotlinx.coroutines.launch
@@ -176,6 +178,139 @@ fun BremCloudGate(
             Spacer(Modifier.height(12.dp))
             Text(message, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
         }
+    }
+}
+
+
+@Composable
+fun BremCloudRoot(
+    database: BremDatabase,
+    client: BremCloudClient,
+    inviteToken: String?,
+    onInviteConsumed: () -> Unit,
+    darkMode: Boolean,
+    onToggleDarkMode: () -> Unit
+) {
+    val context = LocalContext.current
+    var session by remember { mutableStateOf<BremCloudSession?>(null) }
+    var role by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(true) }
+    var offlineMode by rememberSaveable { mutableStateOf(false) }
+    var accountBlocked by remember { mutableStateOf(false) }
+
+    LaunchedEffect(client) {
+        if (client.isConfigured) {
+            val restored = client.refreshSessionIfNeeded()
+            if (restored != null) {
+                try {
+                    val user = client.currentUser()
+                    val appMeta = user.optJSONObject("app_metadata") ?: JSONObject()
+                    val restoredRole = appMeta.optString("brem_role").ifBlank { "lender" }
+                    if (restoredRole == "customer") {
+                        role = "customer"
+                        session = restored
+                    } else {
+                        val prefs = context.getSharedPreferences("brem_local_tenant", android.content.Context.MODE_PRIVATE)
+                        val boundOwner = prefs.getString("lender_user_id", null)
+                        if (boundOwner == null) {
+                            prefs.edit().putString("lender_user_id", restored.userId).apply()
+                            role = "lender"
+                            session = restored
+                        } else if (boundOwner == restored.userId) {
+                            role = "lender"
+                            session = restored
+                        } else {
+                            accountBlocked = true
+                        }
+                    }
+                } catch (_: Exception) {
+                    client.signOut()
+                }
+            }
+        }
+        checking = false
+    }
+
+    if (checking) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            Text("Inakagua akaunti...", color = CloudMuted)
+        }
+    } else if (accountBlocked) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+            Text("Kifaa hiki kimefungwa kwa akaunti nyingine ya mkopeshaji.", color = CloudNavy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("Taarifa za ndani za kifaa hiki hazitaonyeshwa kwa akaunti tofauti. Tumia akaunti ya awali ya mkopeshaji kwenye kifaa hiki.", color = CloudMuted)
+            OutlinedButton(onClick = { /* keep the local data and do not switch tenant */ }, modifier = Modifier.fillMaxWidth()) {
+                Text("Taarifa za ndani zimehifadhiwa salama")
+            }
+        }
+    } else if (session != null && role == "customer") {
+        BremCustomerCloudHome(client) {
+            session = null
+            role = ""
+        }
+    } else if (session != null && role == "lender") {
+        BremLiteStartScreen(
+            database = database,
+            darkMode = darkMode,
+            onToggleDarkMode = onToggleDarkMode,
+            cloudClient = client,
+            onSignOut = {
+                // Local records remain on this installation and stay bound to this lender.
+                kotlinx.coroutines.MainScope().launch {
+                    client.signOut()
+                    session = null
+                    role = ""
+                }
+            }
+        )
+    } else if (offlineMode) {
+        BremLiteStartScreen(
+            database = database,
+            darkMode = darkMode,
+            onToggleDarkMode = onToggleDarkMode,
+            cloudClient = null,
+            onSignOut = { offlineMode = false }
+        )
+    } else if (!client.isConfigured) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("BREM LITE", color = CloudNavy, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+            Text("BREM Cloud bado haijaunganishwa.", color = CloudNavy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Taarifa za wateja zitaendelea kuhifadhiwa kwenye simu pekee. Ili kutuma link za mwaliko na kufungua akaunti za wateja, tunahitaji project tofauti ya BREM Supabase. GUNX haitatumika.",
+                color = CloudMuted
+            )
+            if (inviteToken.isNullOrBlank()) {
+                Button(onClick = { offlineMode = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Endelea bila mtandao (mkopeshaji pekee)")
+                }
+            } else {
+                Text("Mwaliko huu hauwezi kuamilishwa hadi BREM Cloud iunganishwe.", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    } else {
+        BremCloudGate(
+            client = client,
+            inviteToken = inviteToken,
+            onAuthenticated = { signedIn, signedInRole ->
+                session = signedIn
+                role = signedInRole
+                if (signedInRole == "lender") {
+                    val prefs = context.getSharedPreferences("brem_local_tenant", android.content.Context.MODE_PRIVATE)
+                    val boundOwner = prefs.getString("lender_user_id", null)
+                    if (boundOwner == null) prefs.edit().putString("lender_user_id", signedIn.userId).apply()
+                    else if (boundOwner != signedIn.userId) {
+                        accountBlocked = true
+                        session = null
+                        role = ""
+                    }
+                }
+            },
+            onInviteConsumed = onInviteConsumed
+        )
     }
 }
 

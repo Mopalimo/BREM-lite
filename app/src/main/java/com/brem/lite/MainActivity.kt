@@ -3,6 +3,7 @@ package com.brem.lite
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,9 +98,20 @@ private fun BremLiteStartScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text("BREM LITE", color = Navy, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text(if (sw) "Usimamizi wa mikopo" else "Loan management", color = Muted, fontSize = 13.sp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.brem_logo),
+                    contentDescription = if (sw) "Nembo ya BREM Lite" else "BREM Lite logo",
+                    modifier = Modifier.width(88.dp).height(58.dp),
+                    contentScale = ContentScale.Fit
+                )
+                Column {
+                    Text("BREM LITE", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (sw) "Usimamizi wa mikopo" else "Loan management", color = Muted, fontSize = 12.sp)
+                }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { language = if (sw) "en" else "sw" }) {

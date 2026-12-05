@@ -10,6 +10,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 
 @Entity(tableName = "customers")
 data class CustomerEntity(
@@ -72,11 +73,22 @@ interface BremDao {
     @Query("SELECT * FROM customers WHERE id = :id LIMIT 1")
     suspend fun customer(id: String): CustomerEntity?
 
+    @Query("SELECT * FROM customers WHERE nida = :nida LIMIT 1")
+    suspend fun customerByNida(nida: String): CustomerEntity?
+
     @Query("SELECT * FROM loans WHERE id = :id LIMIT 1")
     suspend fun loan(id: String): LoanEntity?
 
-    @Query("UPDATE loans SET totalPaid = totalPaid + :amount, status = CASE WHEN totalPaid + :amount >= totalPayable THEN 'PAID' ELSE 'ACTIVE' END WHERE id = :loanId AND totalPaid + :amount <= totalPayable")
+    @Query("UPDATE loans SET totalPaid = totalPaid + :amount, status = CASE WHEN totalPaid + :amount >= totalPayable THEN 'PAID' ELSE 'ACTIVE' END WHERE id = :loanId AND status IN ('ACTIVE', 'DISBURSED') AND totalPaid + :amount <= totalPayable")
     suspend fun applyRepayment(loanId: String, amount: Long): Int
+
+    @Transaction
+    suspend fun recordRepayment(repayment: RepaymentEntity): Boolean {
+        val updated = applyRepayment(repayment.loanId, repayment.amount)
+        if (updated != 1) return false
+        addRepayment(repayment)
+        return true
+    }
 }
 
 @Database(entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class], version = 1, exportSchema = false)

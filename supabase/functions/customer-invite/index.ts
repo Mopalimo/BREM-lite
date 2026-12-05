@@ -15,7 +15,7 @@ Deno.serve(async (req) => {
   if (!isValidInviteToken(token)) return html("<h2>Link ya mwaliko si sahihi.</h2>");
 
   const url = Deno.env.get("SUPABASE_URL");
-  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const secret = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY"));
   if (!url || !secret) return new Response("BREM cloud service is not configured.", { status: 503 });
 
   const tokenHash = await sha256Hex(token);

@@ -372,11 +372,13 @@ fun BremCustomerCloudHome(
             val interestBps = terms.optInt("monthly_interest_basis_points")
             val duration = terms.optInt("term_value")
             val unit = terms.optString("term_unit")
-            val total = runCatching {
+            val calculatedTotal = runCatching {
                 LoanInterestCalculator.calculate(
                     principal, interestBps, duration, LoanTermUnit.valueOf(unit)
                 ).totalPayable
             }.getOrDefault(0L)
+            val total = terms.optLong("total_payable_minor", calculatedTotal)
+            val totalInterest = terms.optLong("interest_minor", (total - principal).coerceAtLeast(0L))
             Card(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -385,6 +387,7 @@ fun BremCustomerCloudHome(
                     Text("Masharti ya mkopo", color = CloudNavy, fontWeight = FontWeight.Bold, fontSize = 17.sp)
                     Text("Kiasi: TZS ${"%,d".format(principal)}", color = CloudNavy)
                     Text("Riba kwa mwezi: ${"%.2f".format(interestBps / 100.0)}%", color = CloudNavy)
+                    Text("Riba yote: TZS ${"%,d".format(totalInterest)}", color = CloudNavy)
                     Text("Muda: $duration $unit", color = CloudNavy)
                     Text("Jumla ya kulipa: TZS ${"%,d".format(total)}", color = CloudNavy, fontWeight = FontWeight.Bold)
                     Text("Mwisho wa malipo: ${terms.optString("due_at", "—").take(10)}", color = CloudNavy)

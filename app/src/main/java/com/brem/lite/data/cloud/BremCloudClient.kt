@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import org.json.JSONArray
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -147,6 +148,43 @@ class BremCloudClient(context: Context) {
         )
     }
 
+
+    suspend fun customerAccount(): JSONObject {
+        val session = requireSession()
+        val rows = requestArray(
+            "/rest/v1/brem_customers?select=id,customer_code,full_name,phone&auth_user_id=eq.${session.userId}&limit=1",
+            session.accessToken
+        )
+        return rows.optJSONObject(0) ?: throw BremCloudException("Akaunti hii haijaunganishwa na rekodi ya mteja.")
+    }
+
+    suspend fun customerLoanOffers(customerId: String): JSONArray {
+        val session = requireSession()
+        return requestArray(
+            "/rest/v1/brem_loan_offers?select=id,status,terms_snapshot,terms_hash,created_at,responded_at&customer_id=eq.$customerId&order=created_at.desc",
+            session.accessToken
+        )
+    }
+
+    suspend fun lenderCustomers(): JSONArray {
+        val session = requireSession()
+        return requestArray(
+            "/rest/v1/brem_customers?select=id,customer_code,full_name,phone,created_at&order=created_at.desc",
+            session.accessToken
+        )
+    }
+
+    suspend fun lenderLoanOffers(): JSONArray {
+        val session = requireSession()
+        return requestArray(
+            "/rest/v1/brem_loan_offers?select=id,customer_id,status,terms_snapshot,created_at&order=created_at.desc",
+            session.accessToken
+        )
+    }
+
+    suspend fun inviteCustomerFromLocalRecord(fullName: String, phone: String): JSONObject =
+        createCustomerInvite(fullName, phone)
+
     suspend fun currentUser(): JSONObject {
         val session = requireSession()
         return request("GET", "/auth/v1/user", accessToken = session.accessToken)
@@ -223,6 +261,28 @@ class BremCloudClient(context: Context) {
                 throw BremCloudException(message, response.code)
             }
             if (raw.isBlank()) JSONObject() else parsed
+        }
+    }
+
+
+    private suspend fun requestArray(path: String, accessToken: String): JSONArray = withContext(Dispatchers.IO) {
+        requireConfigured()
+        val request = Request.Builder()
+            .url(baseUrl + path)
+            .header("apikey", publishableKey)
+            .header("Authorization", "Bearer $accessToken")
+            .header("Accept", "application/json")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) {
+                val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+                val message = parsed.optString("message").ifBlank { parsed.optString("error") }
+                    .ifBlank { "Imeshindikana kupata taarifa za akaunti." }
+                throw BremCloudException(message, response.code)
+            }
+            JSONArray(raw)
         }
     }
 

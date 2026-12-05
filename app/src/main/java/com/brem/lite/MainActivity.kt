@@ -812,6 +812,35 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
     var phone by rememberSaveable { mutableStateOf("") }
     var nida by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
+    var invitingCustomerId by rememberSaveable { mutableStateOf(0L) }
+
+    fun generateCustomerInvite(customer: com.brem.lite.data.local.CustomerEntity) {
+        val cloud = cloudClient
+        if (cloud == null || !cloud.isConfigured) {
+            message = if (sw) "BREM Cloud haijaunganishwa." else "BREM Cloud is not configured."
+            return
+        }
+        invitingCustomerId = customer.id
+        scope.launch {
+            try {
+                val invite = cloud.createCustomerInvite(customer.fullName, customer.phone)
+                val cloudId = invite.optString("customer_id")
+                val code = invite.optString("customer_code")
+                val url = invite.optString("invite_url")
+                require(cloudId.isNotBlank() && code.isNotBlank() && url.startsWith("https://")) {
+                    "Server haikurudisha link sahihi ya mwaliko."
+                }
+                database.customerDao().updateCloudDetails(customer.id, cloudId, code, url)
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", url))
+                message = if (sw) "Mwaliko mpya umetengenezwa. ID: $code. Link imenakiliwa." else "New invitation created. ID: $code. Link copied."
+            } catch (error: Exception) {
+                message = error.message ?: if (sw) "Imeshindikana kutengeneza link." else "Could not create invitation link."
+            } finally {
+                invitingCustomerId = 0L
+            }
+        }
+    }
 
     FormCard(
         if (sw) "Wateja waliosajiliwa" else "Saved customers",
@@ -836,34 +865,17 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (sw) "Nakili link ya mwaliko" else "Copy invitation link") }
-                } else {
-                    OutlinedButton(
-                        enabled = cloudClient?.isConfigured == true,
-                        onClick = {
-                            if (cloudClient == null || !cloudClient.isConfigured) {
-                                message = if (sw) "BREM Cloud haijaunganishwa." else "BREM Cloud is not configured."
-                            } else {
-                                scope.launch {
-                                    try {
-                                        val invite = cloudClient.createCustomerInvite(customer.fullName, customer.phone)
-                                        val cloudId = invite.optString("customer_id")
-                                        val code = invite.optString("customer_code")
-                                        val url = invite.optString("invite_url")
-                                        require(cloudId.isNotBlank() && code.isNotBlank() && url.startsWith("https://")) {
-                                            "Server haikurudisha link sahihi ya mwaliko."
-                                        }
-                                        database.customerDao().updateCloudDetails(customer.id, cloudId, code, url)
-                                        val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", url))
-                                        message = if (sw) "Mwaliko umetengenezwa. ID: $code. Link imenakiliwa; mtumie mteja." else "Invitation created. ID: $code. Link copied; send it to the customer."
-                                    } catch (error: Exception) {
-                                        message = error.message ?: if (sw) "Imeshindikana kutengeneza link." else "Could not create invitation link."
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text(if (sw) "Tengeneza link ya mteja" else "Create customer invitation") }
+                }
+                OutlinedButton(
+                    enabled = cloudClient?.isConfigured == true && invitingCustomerId != customer.id,
+                    onClick = { generateCustomerInvite(customer) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (invitingCustomerId == customer.id) (if (sw) "Inatengeneza link..." else "Creating link...")
+                        else if (customer.inviteUrl.isNotBlank()) (if (sw) "Tengeneza link mpya" else "Create a new link")
+                        else (if (sw) "Tengeneza link ya mteja" else "Create customer invitation")
+                    )
                 }
             }
         }

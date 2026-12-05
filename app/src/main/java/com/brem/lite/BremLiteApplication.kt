@@ -11,7 +11,7 @@ class BremLiteApplication : Application() {
             BremDatabase::class.java,
             "brem-lite.db"
         )
-            .addMigrations(BremDatabase.MIGRATION_1_2)
+            .addMigrations(BremDatabase.MIGRATION_1_2, BremDatabase.MIGRATION_2_3)
             .build()
     }
 }

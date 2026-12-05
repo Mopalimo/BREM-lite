@@ -58,21 +58,28 @@ class LoanWorkflow(
         )
     }
 
-    suspend fun acceptLoanOffer(loanId: Long, customerNote: String = ""): Boolean {
-        val loan = requireNotNull(loanDao.findById(loanId)) { "Loan offer not found." }
+    /**
+     * customerId must come from a verified customer session, never from an editable form or URL.
+     * The backend/session verifier is not connected yet; this scoped lookup is defense in depth.
+     */
+    suspend fun acceptLoanOffer(loanId: Long, authenticatedCustomerId: Long, customerNote: String = ""): Boolean {
+        require(authenticatedCustomerId > 0) { "A verified customer account is required." }
+        val loan = requireNotNull(loanDao.findByIdForCustomer(loanId, authenticatedCustomerId)) { "Loan offer not found for this customer." }
         check(loan.acceptanceStatus == "PENDING_CUSTOMER") { "This loan offer is no longer awaiting a response." }
-        return loanDao.acceptLoan(loanId, System.currentTimeMillis(), customerNote.trim()) == 1
+        return loanDao.acceptLoan(loanId, authenticatedCustomerId, System.currentTimeMillis(), customerNote.trim()) == 1
     }
 
-    suspend fun declineLoanOffer(loanId: Long, reason: String): Boolean {
+    suspend fun declineLoanOffer(loanId: Long, authenticatedCustomerId: Long, reason: String): Boolean {
+        require(authenticatedCustomerId > 0) { "A verified customer account is required." }
         require(reason.isNotBlank()) { "Please provide a reason for declining." }
-        val loan = requireNotNull(loanDao.findById(loanId)) { "Loan offer not found." }
+        val loan = requireNotNull(loanDao.findByIdForCustomer(loanId, authenticatedCustomerId)) { "Loan offer not found for this customer." }
         check(loan.acceptanceStatus == "PENDING_CUSTOMER") { "This loan offer is no longer awaiting a response." }
-        return loanDao.declineLoan(loanId, reason.trim()) == 1
+        return loanDao.declineLoan(loanId, authenticatedCustomerId, reason.trim()) == 1
     }
 
     suspend fun submitRepayment(
         loanId: Long,
+        authenticatedCustomerId: Long,
         amountMinor: Long,
         customerReportedPaidAt: Long,
         method: PaymentMethod,
@@ -81,8 +88,9 @@ class LoanWorkflow(
         transactionReference: String? = null,
         note: String = ""
     ): Long {
+        require(authenticatedCustomerId > 0) { "A verified customer account is required." }
         require(amountMinor > 0) { "Payment amount must be greater than zero." }
-        val loan = requireNotNull(loanDao.findById(loanId)) { "Loan not found." }
+        val loan = requireNotNull(loanDao.findByIdForCustomer(loanId, authenticatedCustomerId)) { "Loan not found for this customer." }
         check(loan.acceptanceStatus == "ACCEPTED") { "The customer must accept the loan before reporting a payment." }
 
         return repaymentDao.insert(

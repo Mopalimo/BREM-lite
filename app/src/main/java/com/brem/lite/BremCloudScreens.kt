@@ -332,7 +332,8 @@ fun BremCustomerCloudHome(
     var offers by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var busy by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf("") }
-    var acceptedChecks by remember { mutableStateOf(setOf<String>()) }
+    var reviewedChecks by remember { mutableStateOf(setOf<String>()) }
+    var receivedChecks by remember { mutableStateOf(setOf<String>()) }
     val scope = rememberCoroutineScope()
 
     suspend fun refresh() {
@@ -388,25 +389,37 @@ fun BremCustomerCloudHome(
                     Text("Jumla ya kulipa: TZS ${"%,d".format(total)}", color = CloudNavy, fontWeight = FontWeight.Bold)
                     Text("Mwisho wa malipo: ${terms.optString("due_at", "—").take(10)}", color = CloudNavy)
                     Text("Simu ya mtoa huduma: ${terms.optString("service_provider_phone", "—")}", color = CloudNavy)
+                    Text("Njia ya kupokea fedha: ${terms.optString("disbursement_method", "—")}", color = CloudNavy)
+                    if (terms.optString("notes").isNotBlank()) Text("Maelezo: ${terms.optString("notes")}", color = CloudMuted, fontSize = 12.sp)
                     Text("Hali: $status", color = CloudGreen, fontWeight = FontWeight.Bold)
                     if (status == "PENDING_CUSTOMER") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
-                                checked = loanId in acceptedChecks,
+                                checked = loanId in reviewedChecks,
                                 onCheckedChange = { checked ->
-                                    acceptedChecks = if (checked) acceptedChecks + loanId else acceptedChecks - loanId
+                                    reviewedChecks = if (checked) reviewedChecks + loanId else reviewedChecks - loanId
                                 }
                             )
-                            Text("Nimekagua na kuelewa masharti haya yote.", color = CloudNavy, fontSize = 12.sp)
+                            Text("Nimekagua na kuelewa kiasi, riba, muda na tarehe ya mwisho.", color = CloudNavy, fontSize = 12.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = loanId in receivedChecks,
+                                onCheckedChange = { checked ->
+                                    receivedChecks = if (checked) receivedChecks + loanId else receivedChecks - loanId
+                                }
+                            )
+                            Text("Nathibitisha kuwa nimepokea kiasi cha mkopo kilichoonyeshwa.", color = CloudNavy, fontSize = 12.sp)
                         }
                         Button(
-                            enabled = loanId in acceptedChecks,
+                            enabled = loanId in reviewedChecks && loanId in receivedChecks,
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 scope.launch {
                                     try {
-                                        client.respondToLoanOffer(loanId, true, "Nimekubali masharti yaliyoonyeshwa.")
-                                        acceptedChecks = acceptedChecks - loanId
+                                        client.respondToLoanOffer(loanId, true, "Nimekagua masharti na kuthibitisha kupokea kiasi cha mkopo kilichoonyeshwa.")
+                                        reviewedChecks = reviewedChecks - loanId
+                                        receivedChecks = receivedChecks - loanId
                                         message = "Umeikubali ofa. Mkopeshaji amepewa taarifa."
                                         refresh()
                                     } catch (error: Exception) { message = error.message ?: "Imeshindikana." }

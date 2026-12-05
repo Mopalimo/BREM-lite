@@ -82,7 +82,7 @@ private fun BremLiteStartScreen(database: com.brem.lite.data.local.BremDatabase)
                 when (LenderPage.valueOf(lenderPage)) {
                     LenderPage.HOME -> LenderHome(sw, database)
                     LenderPage.NEW_LOAN -> NewLoanPreview(sw, database) { previewNotice = it }
-                    LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw) { previewNotice = it }
+                    LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
                 }
             } else {
                 CustomerNavigation(sw, customerPage) { customerPage = it; previewNotice = "" }
@@ -124,16 +124,52 @@ private fun CustomerNavigation(sw: Boolean, selected: String, onSelect: (String)
 
 @Composable
 private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase) {
-    DashboardCard(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", if (sw) "Muhtasari wa mikopo yako" else "Your lending overview", listOf(
-        (if (sw) "Wateja" else "Customers") to "—",
-        (if (sw) "Mikopo hai" else "Active loans") to "—",
-        (if (sw) "Salio la mikopo" else "Outstanding balance") to "TZS —",
-        (if (sw) "Malipo yanayosubiri" else "Payments awaiting review") to "—"
-    ))
+    val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
+    val activeLoans = loans.count { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
+    val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
+
+    DashboardCard(
+        if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard",
+        if (sw) "Muhtasari wa mikopo yako" else "Your lending overview",
+        listOf(
+            (if (sw) "Wateja" else "Customers") to customers.size.toString(),
+            (if (sw) "Mikopo hai" else "Active loans") to activeLoans.toString(),
+            (if (sw) "Ofa zinazosubiri" else "Offers awaiting response") to waitingOffers.toString(),
+            (if (sw) "Malipo yanayosubiri" else "Payments awaiting review") to pendingPayments.size.toString()
+        )
+    )
+    Spacer(Modifier.height(12.dp))
+    FormCard(
+        if (sw) "Mikopo iliyohifadhiwa" else "Saved loan offers",
+        if (sw) "Hali ya kila ofa inasasishwa kutoka kwenye hifadhidata ya simu hii." else "Each offer status is read from this device's database."
+    ) {
+        if (loans.isEmpty()) {
+            EmptyState(if (sw) "Bado hakuna mikopo. Tengeneza ofa ya kwanza." else "No loans yet. Create your first offer.")
+        } else {
+            loans.forEach { loan ->
+                val customer = customers.firstOrNull { it.id == loan.customerId }
+                val status = when (loan.acceptanceStatus) {
+                    "PENDING_CUSTOMER" -> if (sw) "Inasubiri mteja" else "Awaiting customer"
+                    "ACCEPTED" -> if (sw) "Imekubaliwa" else "Accepted"
+                    "DECLINED" -> if (sw) "Imekataliwa" else "Declined"
+                    else -> loan.acceptanceStatus
+                }
+                InfoCard(
+                    customer?.fullName ?: (if (sw) "Mteja #${loan.customerId}" else "Customer #${loan.customerId}"),
+                    "TZS ${"%,d".format(loan.principalMinor)} • ${loan.termValue} ${loan.termUnit.lowercase()} • $status"
+                )
+            }
+        }
+    }
     Spacer(Modifier.height(12.dp))
     CustomerRecordsPanel(database, sw)
     Spacer(Modifier.height(12.dp))
-    InfoCard(if (sw) "Hatua inayofuata" else "Next step", if (sw) "Tengeneza ofa ya mkopo. Mteja ataiona na kuthibitisha kupokea fedha pamoja na masharti kabla mkopo haujaanza." else "Create a loan offer. The customer reviews the terms and confirms receipt before the loan becomes active.")
+    InfoCard(
+        if (sw) "Kumbuka" else "Reminder",
+        if (sw) "Ofa zilizohifadhiwa hapa bado hazijatumwa kwa simu ya mteja. Mteja lazima akubali masharti na kuthibitisha kupokea fedha kabla mkopo haujaanza." else "Offers saved here have not yet been sent to the customer's phone. The customer must accept the terms and acknowledge receipt before a loan becomes active."
+    )
 }
 
 @Composable
@@ -314,14 +350,97 @@ private fun RepaymentReportPreview(sw: Boolean, onPreview: (String) -> Unit) {
 }
 
 @Composable
-private fun PaymentReviewPreview(sw: Boolean, onPreview: (String) -> Unit) {
-    FormCard(if (sw) "Malipo yanayosubiri uhakiki" else "Payments awaiting review",
-        if (sw) "Hakiki kiasi, tarehe na ushahidi kabla ya kuthibitisha." else "Review amount, date and evidence before confirming.") {
-        EmptyState(if (sw) "Hakuna ripoti za malipo zinazosubiri." else "There are no payment reports awaiting review.")
-        Text(if (sw) "Malipo yaliyosubiri au kukataliwa hayapunguzi salio." else "Pending or declined reports do not reduce the balance.", color = Muted, fontSize = 12.sp)
-        OutlinedButton(onClick = { onPreview(if (sw) "Uhakiki wa malipo utaonekana hapa ripoti itakapowasilishwa." else "Payment review details will appear here when a report is submitted.") }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (sw) "Jinsi uhakiki unavyofanya kazi" else "How verification works")
+private fun PaymentReviewPreview(sw: Boolean, database: com.brem.lite.data.local.BremDatabase, onPreview: (String) -> Unit) {
+    val pending by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
+    val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var declineReasons by remember { mutableStateOf("") }
+    var processingId by remember { mutableStateOf(0L) }
+
+    FormCard(
+        if (sw) "Malipo yanayosubiri uhakiki" else "Payments awaiting review",
+        if (sw) "Hakiki taarifa na uthibitishe kupokea fedha kabla ya kupunguza salio." else "Review the report and independently verify receipt before reducing the balance."
+    ) {
+        if (pending.isEmpty()) {
+            EmptyState(if (sw) "Hakuna ripoti za malipo zinazosubiri." else "There are no payment reports awaiting review.")
+        } else {
+            pending.forEach { report ->
+                val loan = loans.firstOrNull { it.id == report.loanId }
+                val customer = loan?.let { item -> customers.firstOrNull { it.id == item.customerId } }
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Canvas)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(customer?.fullName ?: "Loan #${report.loanId}", color = Navy, fontWeight = FontWeight.Bold)
+                        Text("TZS ${"%,d".format(report.amountMinor)} • ${report.paymentMethod}", color = Navy)
+                        if (!report.receiptReference.isNullOrBlank()) Text("Ref: ${report.receiptReference}", color = Muted, fontSize = 12.sp)
+                        if (report.evidenceMessage?.isNotBlank() == true) Text(report.evidenceMessage, color = Muted, fontSize = 12.sp)
+                        if (report.note.isNotBlank()) Text(report.note, color = Muted, fontSize = 12.sp)
+                        OutlinedTextField(
+                            value = declineReasons,
+                            onValueChange = { declineReasons = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (sw) "Sababu ya kukataa (ikiwa unakataa)" else "Decline reason (if declining)") },
+                            minLines = 2
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = processingId == 0L,
+                                onClick = {
+                                    processingId = report.id
+                                    scope.launch {
+                                        try {
+                                            val ok = com.brem.lite.data.local.LoanWorkflow(
+                                                database.loanDao(), database.repaymentDao()
+                                            ).confirmRepayment(report.id)
+                                            onPreview(if (ok) {
+                                                if (sw) "Malipo yamethibitishwa. Yatahesabiwa kwenye salio." else "Payment confirmed and will count toward the balance."
+                                            } else if (sw) "Ripoti hii tayari imehakikiwa." else "This report has already been reviewed.")
+                                        } catch (error: Exception) {
+                                            onPreview(error.message ?: "Could not confirm payment.")
+                                        } finally {
+                                            processingId = 0L
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (sw) "Thibitisha" else "Confirm") }
+                            OutlinedButton(
+                                enabled = processingId == 0L && declineReasons.isNotBlank(),
+                                onClick = {
+                                    processingId = report.id
+                                    scope.launch {
+                                        try {
+                                            val ok = com.brem.lite.data.local.LoanWorkflow(
+                                                database.loanDao(), database.repaymentDao()
+                                            ).declineRepayment(report.id, declineReasons)
+                                            onPreview(if (ok) {
+                                                if (sw) "Ripoti imekataliwa kwa sababu uliyoweka." else "Payment report declined with your reason."
+                                            } else if (sw) "Ripoti hii tayari imehakikiwa." else "This report has already been reviewed.")
+                                            if (ok) declineReasons = ""
+                                        } catch (error: Exception) {
+                                            onPreview(error.message ?: "Could not decline payment.")
+                                        } finally {
+                                            processingId = 0L
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (sw) "Kataa" else "Decline") }
+                        }
+                    }
+                }
+            }
         }
+        Text(
+            if (sw) "Malipo yaliyosubiri au kukataliwa hayapunguzi salio. Thibitisha tu baada ya kuona fedha zimeingia." else "Pending or declined reports do not reduce the balance. Confirm only after verifying that funds were received.",
+            color = Muted,
+            fontSize = 12.sp
+        )
     }
 }
 

@@ -13,6 +13,8 @@ interface CustomerDao {
     suspend fun insert(customer: CustomerEntity): Long
     @Query("SELECT * FROM customers WHERE id = :customerId LIMIT 1")
     suspend fun findById(customerId: Long): CustomerEntity?
+    @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
+    suspend fun findByPhone(phone: String): CustomerEntity?
 }
 
 @Dao

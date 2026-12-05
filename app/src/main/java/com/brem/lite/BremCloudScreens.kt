@@ -192,6 +192,7 @@ fun BremCloudRoot(
     onToggleDarkMode: () -> Unit
 ) {
     val context = LocalContext.current
+    val rootScope = rememberCoroutineScope()
     var session by remember { mutableStateOf<BremCloudSession?>(null) }
     var role by remember { mutableStateOf("") }
     var checking by remember { mutableStateOf(true) }
@@ -240,14 +241,22 @@ fun BremCloudRoot(
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
             Text("Kifaa hiki kimefungwa kwa akaunti nyingine ya mkopeshaji.", color = CloudNavy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
             Text("Taarifa za ndani za kifaa hiki hazitaonyeshwa kwa akaunti tofauti. Tumia akaunti ya awali ya mkopeshaji kwenye kifaa hiki.", color = CloudMuted)
-            OutlinedButton(onClick = { /* keep the local data and do not switch tenant */ }, modifier = Modifier.fillMaxWidth()) {
-                Text("Taarifa za ndani zimehifadhiwa salama")
+            Button(onClick = {
+                rootScope.launch {
+                    client.signOut()
+                    accountBlocked = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text("Toka kwenye akaunti hii")
             }
         }
     } else if (session != null && role == "customer") {
         BremCustomerCloudHome(client) {
-            session = null
-            role = ""
+            rootScope.launch {
+                client.signOut()
+                session = null
+                role = ""
+            }
         }
     } else if (session != null && role == "lender") {
         BremLiteStartScreen(
@@ -257,7 +266,7 @@ fun BremCloudRoot(
             cloudClient = client,
             onSignOut = {
                 // Local records remain on this installation and stay bound to this lender.
-                kotlinx.coroutines.MainScope().launch {
+                rootScope.launch {
                     client.signOut()
                     session = null
                     role = ""

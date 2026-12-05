@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
 
 private enum class Page { HOME, CUSTOMERS, ADD_CUSTOMER, NEW_LOAN, REPAYMENT }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BremApp(dao: BremDao) {
     val scope = rememberCoroutineScope()
@@ -101,11 +102,14 @@ private fun BremApp(dao: BremDao) {
                     onSave = { name, phone, nida ->
                         scope.launch {
                             val normalized = phone.trim()
-                            if (name.isBlank() || normalized.length < 9 || nida.filter(Char::isDigit).length < 8) {
+                            val cleanNida = nida.filter(Char::isDigit)
+                            if (name.isBlank() || normalized.filter(Char::isDigit).length < 9 || cleanNida.length < 8) {
                                 message = "Jaza jina, simu sahihi na NIDA."
+                            } else if (dao.customerByNida(cleanNida) != null) {
+                                message = "Namba hii ya NIDA tayari imesajiliwa."
                             } else {
                                 val code = "BRM-" + UUID.randomUUID().toString().take(8).uppercase()
-                                dao.addCustomer(CustomerEntity(UUID.randomUUID().toString(), code, name.trim(), normalized, nida.trim(), System.currentTimeMillis()))
+                                dao.addCustomer(CustomerEntity(UUID.randomUUID().toString(), code, name.trim(), normalized, cleanNida, System.currentTimeMillis()))
                                 refresh(); message = "Mteja amesajiliwa. ID: $code"; page = Page.CUSTOMERS
                             }
                         }
@@ -130,9 +134,8 @@ private fun BremApp(dao: BremDao) {
                             if (current == null) message = "Mkopo haujapatikana."
                             else if (amount <= 0 || amount > current.totalPayable - current.totalPaid) message = "Kiasi si sahihi. Salio ni ${money(current.totalPayable-current.totalPaid)}."
                             else {
-                                val updated = dao.applyRepayment(current.id, amount)
-                                if (updated == 1) {
-                                    dao.addRepayment(RepaymentEntity(UUID.randomUUID().toString(), current.id, amount, method, note, System.currentTimeMillis()))
+                                val saved = dao.recordRepayment(RepaymentEntity(UUID.randomUUID().toString(), current.id, amount, method, note, System.currentTimeMillis()))
+                                if (saved) {
                                     message = "Malipo yamehifadhiwa. Salio jipya: ${money(current.totalPayable-current.totalPaid-amount)}."
                                 } else message = "Malipo hayajahifadhiwa; hakiki salio."
                                 refresh(); page = Page.HOME

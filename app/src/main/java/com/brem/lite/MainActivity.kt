@@ -161,7 +161,8 @@ fun BremLiteStartScreen(
                 LenderPage.HOME -> LenderHome(sw, database, cloudClient)
                 LenderPage.NEW_LOAN -> NewLoanPreview(sw, database, cloudClient) { previewNotice = it }
                 LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
-                LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }\n                LenderPage.CLOUD_REPAYMENTS -> BremCloudLenderRepaymentPanel(cloudClient)
+                LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
+                LenderPage.CLOUD_REPAYMENTS -> BremCloudLenderRepaymentPanel(cloudClient)
             }
             if (previewNotice.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -180,7 +181,8 @@ private fun LenderNavigation(sw: Boolean, selected: String, onSelect: (String) -
         NavChip(if (sw) "Muhtasari" else "Overview", selected == LenderPage.HOME.name, Modifier.weight(1f)) { onSelect(LenderPage.HOME.name) }
         NavChip(if (sw) "Mkopo mpya" else "New loan", selected == LenderPage.NEW_LOAN.name, Modifier.weight(1f)) { onSelect(LenderPage.NEW_LOAN.name) }
         NavChip(if (sw) "Rekodi malipo" else "Record payment", selected == LenderPage.RECORD_PAYMENT.name, Modifier.weight(1f)) { onSelect(LenderPage.RECORD_PAYMENT.name) }
-        NavChip(if (sw) "Hakiki" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.weight(1f)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }\n        NavChip(if (sw) "Cloud" else "Cloud", selected == LenderPage.CLOUD_REPAYMENTS.name, Modifier.weight(1f)) { onSelect(LenderPage.CLOUD_REPAYMENTS.name) }
+        NavChip(if (sw) "Hakiki" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.weight(1f)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
+        NavChip(if (sw) "Cloud" else "Cloud", selected == LenderPage.CLOUD_REPAYMENTS.name, Modifier.weight(1f)) { onSelect(LenderPage.CLOUD_REPAYMENTS.name) }
     }
 }
 

@@ -4,7 +4,7 @@ This folder contains the separate BREM Lite Supabase schema and Edge Functions. 
 
 ## Deploy
 
-After creating the separate project and setting its project reference:
+The separate BREM Lite Supabase project is already created (`lyzchebmehgcbfbmjmhb`). The current schema migration and Edge Functions have been deployed there. For a fresh environment, after creating a separate project and setting its project reference:
 
 ```bash
 supabase link --project-ref YOUR_BREM_PROJECT_REF

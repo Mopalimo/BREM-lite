@@ -404,6 +404,7 @@ private fun NewLoanPreview(
                             }
                             val localCustomer = requireNotNull(database.customerDao().findById(customerId))
                             var inviteUrl = ""
+                            var cloudLoanId = ""
                             var cloudCustomerId = localCustomer.cloudCustomerId
                             if (cloudClient?.isConfigured == true) {
                                 if (cloudCustomerId.isBlank()) {
@@ -416,7 +417,7 @@ private fun NewLoanPreview(
                                     }
                                     database.customerDao().updateCloudDetails(customerId, cloudCustomerId, customerCode)
                                 }
-                                cloudClient.createLoanOffer(
+                                val cloudOffer = cloudClient.createLoanOffer(
                                     cloudCustomerId = cloudCustomerId,
                                     principalMinor = principal,
                                     monthlyInterestBasisPoints = rateBps,
@@ -426,6 +427,8 @@ private fun NewLoanPreview(
                                     serviceProviderPhone = providerPhone.trim(),
                                     notes = terms.trim()
                                 )
+                                cloudLoanId = cloudOffer.optString("loan_id")
+                                require(cloudLoanId.isNotBlank()) { "Cloud haikurudisha kitambulisho cha mkopo." }
                             }
 
                             val loanId = com.brem.lite.data.local.LoanWorkflow(
@@ -444,6 +447,9 @@ private fun NewLoanPreview(
                                     serviceProviderPhone = providerPhone.trim()
                                 )
                             )
+                            if (cloudLoanId.isNotBlank()) {
+                                database.loanDao().updateCloudLoanId(loanId, cloudLoanId)
+                            }
                             if (inviteUrl.isNotBlank()) {
                                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", inviteUrl))

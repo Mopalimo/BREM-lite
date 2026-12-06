@@ -28,7 +28,7 @@ create or replace function public.brem_review_repayment_report(
 )
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare
@@ -119,7 +119,7 @@ create or replace function public.brem_record_lender_repayment(
 )
 returns jsonb
 language plpgsql
-security definer
+security invoker
 set search_path = ''
 as $$
 declare

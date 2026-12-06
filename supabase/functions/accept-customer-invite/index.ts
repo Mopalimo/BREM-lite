@@ -65,17 +65,36 @@ Deno.serve(async (req) => {
   }
 
   const now = new Date().toISOString();
-  const { error: linkError } = await admin.from("brem_customers")
+  const { data: linkedCustomer, error: linkError } = await admin.from("brem_customers")
     .update({ auth_user_id: created.user.id })
     .eq("id", customer.id)
-    .is("auth_user_id", null);
-  if (linkError) {
+    .is("auth_user_id", null)
+    .select("id")
+    .maybeSingle();
+  if (linkError || !linkedCustomer) {
     await admin.auth.admin.deleteUser(created.user.id);
-    await admin.from("brem_customer_invites").update({ status: "PENDING", claimed_at: null }).eq("id", invite.id);
-    return json(500, { error: "Could not link the new account to the customer record." });
+    await admin.from("brem_customer_invites")
+      .update({ status: "PENDING", claimed_at: null })
+      .eq("id", invite.id)
+      .eq("status", "CLAIMED");
+    return json(500, { error: "Could not securely link the new account to the customer record." });
   }
 
-  await admin.from("brem_customer_invites").update({ status: "USED", used_at: now }).eq("id", invite.id);
+  const { data: usedInvite, error: usedError } = await admin.from("brem_customer_invites")
+    .update({ status: "USED", used_at: now })
+    .eq("id", invite.id)
+    .eq("status", "CLAIMED")
+    .select("id")
+    .maybeSingle();
+  if (usedError || !usedInvite) {
+    await admin.from("brem_customers").update({ auth_user_id: null }).eq("id", customer.id).eq("auth_user_id", created.user.id);
+    await admin.auth.admin.deleteUser(created.user.id);
+    await admin.from("brem_customer_invites")
+      .update({ status: "PENDING", claimed_at: null })
+      .eq("id", invite.id)
+      .eq("status", "CLAIMED");
+    return json(500, { error: "Could not finalize the invitation. Please request a fresh link." });
+  }
   return json(201, {
     customer_code: customer.customer_code,
     login_hint: "Use your BREM customer ID and the password you just created.",

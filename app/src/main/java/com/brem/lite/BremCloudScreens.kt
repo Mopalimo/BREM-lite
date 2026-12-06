@@ -53,7 +53,8 @@ fun BremCloudGate(
     client: BremCloudClient,
     inviteToken: String?,
     onAuthenticated: (BremCloudSession, String) -> Unit,
-    onInviteConsumed: () -> Unit
+    onInviteConsumed: () -> Unit,
+    onContinueOffline: () -> Unit
 ) {
     var role by rememberSaveable { mutableStateOf("LENDER") }
     var createLender by rememberSaveable { mutableStateOf(false) }
@@ -172,6 +173,12 @@ fun BremCloudGate(
                     onClick = { createLender = !createLender; message = "" },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text(if (createLender) "Nina akaunti tayari — Ingia" else "Sina akaunti — Jisajili") }
+            }
+            if (role == "LENDER") {
+                OutlinedButton(
+                    onClick = onContinueOffline,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Endelea bila mtandao (tumia taarifa za simu hii)") }
             }
         }
         if (message.isNotBlank()) {
@@ -304,6 +311,7 @@ fun BremCloudRoot(
         BremCloudGate(
             client = client,
             inviteToken = inviteToken,
+            onContinueOffline = { offlineMode = true },
             onAuthenticated = { signedIn, signedInRole ->
                 session = signedIn
                 role = signedInRole

@@ -31,6 +31,9 @@ jobs:
           gradle-version: "8.11.1"
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
+        env:
+          BREM_SUPABASE_URL: ${{ secrets.BREM_SUPABASE_URL }}
+          BREM_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.BREM_SUPABASE_PUBLISHABLE_KEY }}
       - name: Upload debug APK and Room schema
         uses: actions/upload-artifact@v4
         with:

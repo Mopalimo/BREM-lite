@@ -153,7 +153,12 @@ begin
   where customer_id = v_loan.customer_id and client_request_id = p_client_request_id;
 
   if found then
-    if v_existing.loan_id <> p_loan_id or v_existing.amount_minor <> p_amount_minor then
+    if v_existing.loan_id <> p_loan_id
+       or v_existing.amount_minor <> p_amount_minor
+       or v_existing.payment_method <> p_payment_method
+       or v_existing.transaction_reference is distinct from nullif(trim(coalesce(p_transaction_reference, '')), '')
+       or v_existing.status <> 'CONFIRMED'
+       or v_existing.reviewer_user_id <> p_lender_user_id then
       raise exception 'Idempotency key was already used for a different repayment.' using errcode = '22023';
     end if;
     return jsonb_build_object(

@@ -22,7 +22,7 @@ data class CustomerEntity(
 @Entity(tableName = "loans", foreignKeys = [ForeignKey(
     entity = CustomerEntity::class, parentColumns = ["id"], childColumns = ["customerId"],
     onDelete = ForeignKey.RESTRICT
-)], indices = [Index("customerId"), Index("acceptanceStatus")])
+)], indices = [Index("customerId"), Index("acceptanceStatus"), Index("cloudLoanId")])
 data class LoanEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val customerId: Long,

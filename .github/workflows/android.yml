@@ -13,9 +13,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      BREM_SUPABASE_URL: https://lyzchebmehgcbfbmjmhb.supabase.co
-      BREM_SUPABASE_PUBLISHABLE_KEY: sb_publishable_SRXmaLg2VJEVrh2miCLh_A_PnNqhWqi
     steps:
       - name: Checkout
         uses: actions/checkout@v4

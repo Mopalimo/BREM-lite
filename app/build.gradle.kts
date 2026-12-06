@@ -4,8 +4,14 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
-val bremSupabaseUrl = providers.gradleProperty("BREM_SUPABASE_URL").orElse(providers.environmentVariable("BREM_SUPABASE_URL")).getOrElse("")
-val bremSupabaseKey = providers.gradleProperty("BREM_SUPABASE_PUBLISHABLE_KEY").orElse(providers.environmentVariable("BREM_SUPABASE_PUBLISHABLE_KEY")).getOrElse("")
+// These are public client settings (never put a service-role key in the Android app).
+// CI/local overrides are optional; the defaults point only to the separate BREM project.
+val bremSupabaseUrl = providers.gradleProperty("BREM_SUPABASE_URL").orNull?.takeIf { it.isNotBlank() }
+    ?: providers.environmentVariable("BREM_SUPABASE_URL").orNull?.takeIf { it.isNotBlank() }
+    ?: "https://lyzchebmehgcbfbmjmhb.supabase.co"
+val bremSupabaseKey = providers.gradleProperty("BREM_SUPABASE_PUBLISHABLE_KEY").orNull?.takeIf { it.isNotBlank() }
+    ?: providers.environmentVariable("BREM_SUPABASE_PUBLISHABLE_KEY").orNull?.takeIf { it.isNotBlank() }
+    ?: "sb_publishable_SRXmaLg2VJEVrh2miCLh_A_PnNqhWqi"
 fun buildConfigString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {

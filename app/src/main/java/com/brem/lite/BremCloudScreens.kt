@@ -420,7 +420,14 @@ fun BremCustomerCloudHome(
                             onClick = {
                                 scope.launch {
                                     try {
-                                        client.respondToLoanOffer(loanId, true, "Nimekagua masharti na kuthibitisha kupokea kiasi cha mkopo kilichoonyeshwa.")
+                                        client.respondToLoanOffer(
+                                            loanId,
+                                            true,
+                                            "Nimekagua masharti na kuthibitisha kupokea kiasi cha mkopo kilichoonyeshwa.",
+                                            offer.optString("terms_hash"),
+                                            reviewedTerms = true,
+                                            confirmedReceivedAmount = true
+                                        )
                                         reviewedChecks = reviewedChecks - loanId
                                         receivedChecks = receivedChecks - loanId
                                         message = "Umeikubali ofa. Mkopeshaji amepewa taarifa."

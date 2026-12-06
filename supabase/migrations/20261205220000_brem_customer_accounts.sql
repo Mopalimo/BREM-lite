@@ -52,8 +52,13 @@ create table public.brem_loan_offers (
   customer_response_note text not null default '',
   responded_at timestamptz,
   accepted_terms_hash text,
+  customer_reviewed_terms boolean not null default false,
+  customer_confirmed_received_amount boolean not null default false,
   created_at timestamptz not null default now(),
-  check ((status <> 'ACCEPTED') or (responded_at is not null and accepted_terms_hash = terms_hash))
+  check ((status <> 'ACCEPTED') or (
+    responded_at is not null and accepted_terms_hash = terms_hash
+    and customer_reviewed_terms and customer_confirmed_received_amount
+  ))
 );
 create index brem_loans_lender_idx on public.brem_loan_offers(lender_user_id, created_at desc);
 create index brem_loans_customer_idx on public.brem_loan_offers(customer_id, created_at desc);

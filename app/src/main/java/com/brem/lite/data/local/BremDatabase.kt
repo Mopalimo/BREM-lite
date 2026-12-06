@@ -31,6 +31,16 @@ interface LoanDao {
     suspend fun findById(loanId: Long): LoanEntity?
     @Query("SELECT * FROM loans WHERE id = :loanId AND customerId = :customerId LIMIT 1")
     suspend fun findByIdForCustomer(loanId: Long, customerId: Long): LoanEntity?
+    @Query("SELECT * FROM loans WHERE cloudLoanId = :cloudId LIMIT 1")
+    suspend fun findByCloudLoanId(cloudId: String): LoanEntity?
+    @Query("UPDATE loans SET cloudLoanId = :cloudId WHERE id = :loanId")
+    suspend fun updateCloudLoanId(loanId: Long, cloudId: String): Int
+    @Query("""
+        UPDATE loans SET acceptanceStatus = :status, customerAcceptedAt = :respondedAt,
+        customerResponseNote = :note
+        WHERE cloudLoanId = :cloudId AND acceptanceStatus = 'PENDING_CUSTOMER'
+    """)
+    suspend fun syncCloudResponse(cloudId: String, status: String, respondedAt: Long?, note: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(loan: LoanEntity): Long
     @Query("""
@@ -74,7 +84,7 @@ interface RepaymentDao {
 
 @Database(
     entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class BremDatabase : RoomDatabase() {
@@ -119,6 +129,13 @@ abstract class BremDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE customers ADD COLUMN cloudCustomerId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE customers ADD COLUMN customerCode TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE loans ADD COLUMN cloudLoanId TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_loans_cloudLoanId ON loans(cloudLoanId)")
             }
         }
     }

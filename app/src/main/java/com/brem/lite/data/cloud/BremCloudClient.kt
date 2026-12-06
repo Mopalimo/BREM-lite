@@ -137,15 +137,28 @@ class BremCloudClient(context: Context) {
         )
     }
 
-    suspend fun respondToLoanOffer(loanId: String, accept: Boolean, note: String = ""): JSONObject {
+    suspend fun respondToLoanOffer(
+        loanId: String,
+        accept: Boolean,
+        note: String = "",
+        acceptedTermsHash: String = "",
+        reviewedTerms: Boolean = false,
+        confirmedReceivedAmount: Boolean = false
+    ): JSONObject {
         val session = requireSession()
+        val body = JSONObject()
+            .put("loan_id", loanId)
+            .put("decision", if (accept) "ACCEPT" else "DECLINE")
+            .put("note", note)
+        if (accept) {
+            body.put("accepted_terms_hash", acceptedTermsHash)
+                .put("reviewed_terms", reviewedTerms)
+                .put("confirmed_received_amount", confirmedReceivedAmount)
+        }
         return request(
             method = "POST",
             path = "/functions/v1/respond-loan-offer",
-            body = JSONObject()
-                .put("loan_id", loanId)
-                .put("decision", if (accept) "ACCEPT" else "DECLINE")
-                .put("note", note),
+            body = body,
             accessToken = session.accessToken
         )
     }

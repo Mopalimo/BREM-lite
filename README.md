@@ -91,4 +91,4 @@ The public customer-invite landing page and invite-acceptance function are confi
 - Confirm NIDA is not sent to the cloud or included in the invitation URL.
 - Test the lender's offline local records with internet disabled.
 
-**Deployment status:** The schema and function source are in this repository. They are not deployed yet because the only connected Supabase project belongs to GUNX SMART BUSINESS and must not be reused for BREM.
+**Deployment status:** The BREM-specific Supabase project `lyzchebmehgcbfbmjmhb` is active. The customer-account schema migration and five customer/loan Edge Functions have been deployed there. This project is separate from GUNX SMART BUSINESS. Android sign-in, invitation activation, and real customer/lender workflows still require end-to-end testing.

@@ -1,0 +1,302 @@
+package com.brem.lite
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.brem.lite.data.cloud.BremCloudClient
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+
+private val RepayMethods = listOf("CASH", "MPESA", "AIRTEL_MONEY", "TIGO_PESA", "HALOPESA", "OTHER")
+
+private fun JSONArray.toObjectList(): List<JSONObject> =
+    (0 until length()).mapNotNull { optJSONObject(it) }
+
+@Composable
+fun BremCustomerRepaymentPanel(
+    client: BremCloudClient,
+    offers: List<JSONObject>,
+    onMessage: (String) -> Unit,
+    onRefresh: () -> Unit
+) {
+    val accepted = offers.filter { it.optString("status") == "ACCEPTED" }
+    var selectedLoan by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var method by rememberSaveable { mutableStateOf("CASH") }
+    var reference by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var history by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(accepted) {
+        if (accepted.none { it.optString("id") == selectedLoan }) {
+            selectedLoan = accepted.firstOrNull()?.optString("id").orEmpty()
+        }
+    }
+    LaunchedEffect(selectedLoan) {
+        if (selectedLoan.isNotBlank()) {
+            runCatching { client.repaymentHistoryForLoan(selectedLoan).toObjectList() }
+                .onSuccess { history = it }
+                .onFailure { onMessage(it.message ?: "Imeshindikana kupakia historia ya malipo.") }
+        } else history = emptyList()
+    }
+
+    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Ripoti malipo yangu", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            if (accepted.isEmpty()) {
+                Text("Utawasilisha ripoti baada ya kukubali ofa ya mkopo.")
+            } else {
+                accepted.forEach { offer ->
+                    val terms = offer.optJSONObject("terms_snapshot") ?: JSONObject()
+                    FilterChip(
+                        selected = selectedLoan == offer.optString("id"),
+                        onClick = { selectedLoan = offer.optString("id") },
+                        label = { Text("${terms.optString("customer_code", "Mkopo")} • TZS ${"%,d".format(terms.optLong("principal_minor"))}") }
+                    )
+                }
+                OutlinedTextField(
+                    value = amount, onValueChange = { amount = it.filter(Char::isDigit) },
+                    label = { Text("Kiasi ulicholipa (TZS)") }, modifier = Modifier.fillMaxWidth()
+                )
+                Text("Njia ya malipo", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    RepayMethods.take(3).forEach { value ->
+                        FilterChip(selected = method == value, onClick = { method = value }, label = { Text(value, fontSize = 10.sp) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    RepayMethods.drop(3).forEach { value ->
+                        FilterChip(selected = method == value, onClick = { method = value }, label = { Text(value, fontSize = 10.sp) })
+                    }
+                }
+                OutlinedTextField(
+                    value = reference, onValueChange = { reference = it },
+                    label = { Text("Namba ya muamala (kwa malipo ya simu)") }, modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = note, onValueChange = { note = it },
+                    label = { Text("Maelezo / ushahidi wa malipo") }, modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    enabled = !busy && amount.toLongOrNull()?.let { it > 0 } == true &&
+                        (method == "CASH" || reference.isNotBlank()),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        busy = true
+                        scope.launch {
+                            try {
+                                client.submitRepaymentReport(
+                                    loanId = selectedLoan,
+                                    amountMinor = amount.toLong(),
+                                    paidAtIso = Instant.now().toString(),
+                                    paymentMethod = method,
+                                    transactionReference = reference.trim(),
+                                    note = note.trim()
+                                )
+                                onMessage("Ripoti ya malipo imetumwa. Salio halitapungua hadi mkopeshaji athibitishe.")
+                                amount = ""; reference = ""; note = ""
+                                history = client.repaymentHistoryForLoan(selectedLoan).toObjectList()
+                                onRefresh()
+                            } catch (error: Exception) {
+                                onMessage(error.message ?: "Imeshindikana kutuma ripoti.")
+                            } finally { busy = false }
+                        }
+                    }
+                ) { Text(if (busy) "Inatuma..." else "Wasilisha ripoti ya malipo") }
+            }
+            Text("Historia ya malipo", fontWeight = FontWeight.Bold)
+            if (history.isEmpty()) Text("Bado hakuna ripoti za malipo.")
+            history.forEach { row ->
+                Text(
+                    "TZS ${"%,d".format(row.optLong("amount_minor"))} • ${row.optString("status")} • ${row.optString("reported_paid_at").take(10)}",
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (row.optString("reviewer_note").isNotBlank()) Text(row.optString("reviewer_note"), fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
+    if (client == null) {
+        Text("Unganisha BREM Cloud ili kusawazisha marejesho.")
+        return
+    }
+    var offers by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var pending by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var history by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var selectedLoan by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var method by rememberSaveable { mutableStateOf("CASH") }
+    var reference by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var reviewerNotes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refresh() {
+        busy = true
+        try {
+            offers = client.lenderLoanOffers().toObjectList()
+            pending = client.lenderPendingRepaymentReports().toObjectList()
+            if (offers.none { it.optString("id") == selectedLoan }) {
+                selectedLoan = offers.firstOrNull { it.optString("status") == "ACCEPTED" }?.optString("id").orEmpty()
+            }
+            history = if (selectedLoan.isNotBlank()) client.repaymentHistoryForLoan(selectedLoan).toObjectList() else emptyList()
+            message = ""
+        } catch (error: Exception) {
+            message = error.message ?: "Imeshindikana kupakia marejesho ya cloud."
+        } finally { busy = false }
+    }
+    LaunchedEffect(client) { refresh() }
+    LaunchedEffect(selectedLoan) {
+        if (selectedLoan.isNotBlank()) {
+            runCatching { client.repaymentHistoryForLoan(selectedLoan).toObjectList() }
+                .onSuccess { history = it }
+                .onFailure { message = it.message ?: "Imeshindikana kupakia historia." }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Marejesho ya Cloud", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        OutlinedButton(onClick = { scope.launch { refresh() } }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (busy) "Inasasisha..." else "Sasisha taarifa")
+        }
+        Text("Ripoti za wateja zinazosubiri", fontWeight = FontWeight.Bold)
+        if (pending.isEmpty()) Text("Hakuna ripoti zinazosubiri.")
+        pending.forEach { report ->
+            val offer = offers.firstOrNull { it.optString("id") == report.optString("loan_id") }
+            val terms = offer?.optJSONObject("terms_snapshot") ?: JSONObject()
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(terms.optString("customer_name", "Mteja"), fontWeight = FontWeight.Bold)
+                    Text("TZS ${"%,d".format(report.optLong("amount_minor"))} • ${report.optString("payment_method")}")
+                    Text("Tarehe: ${report.optString("reported_paid_at").take(10)}")
+                    if (report.optString("transaction_reference").isNotBlank()) Text("Ref: ${report.optString("transaction_reference")}")
+                    if (report.optString("note").isNotBlank()) Text(report.optString("note"))
+                    OutlinedTextField(
+                        value = reviewerNotes[report.optString("id")].orEmpty(),
+                        onValueChange = { reviewerNotes = reviewerNotes + (report.optString("id") to it) },
+                        label = { Text("Maelezo ya mkopeshaji") }, modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        client.reviewRepaymentReport(report.optString("id"), true, reviewerNotes[report.optString("id")].orEmpty())
+                                        message = "Malipo yamethibitishwa na salio limesasishwa."
+                                        refresh()
+                                    } catch (error: Exception) { message = error.message ?: "Imeshindikana kuthibitisha." }
+                                    finally { busy = false }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Thibitisha") }
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        client.reviewRepaymentReport(report.optString("id"), false, reviewerNotes[report.optString("id")].orEmpty())
+                                        message = "Ripoti imekataliwa; salio halijabadilika."
+                                        refresh()
+                                    } catch (error: Exception) { message = error.message ?: "Imeshindikana kukataa." }
+                                    finally { busy = false }
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("Kataa") }
+                    }
+                }
+            }
+        }
+
+        Text("Rekodi malipo yaliyopokelewa", fontWeight = FontWeight.Bold)
+        val accepted = offers.filter { it.optString("status") == "ACCEPTED" }
+        if (accepted.isEmpty()) Text("Hakuna mkopo uliokubaliwa kwenye cloud.")
+        accepted.forEach { offer ->
+            val terms = offer.optJSONObject("terms_snapshot") ?: JSONObject()
+            FilterChip(
+                selected = selectedLoan == offer.optString("id"),
+                onClick = { selectedLoan = offer.optString("id") },
+                label = { Text("${terms.optString("customer_name", "Mteja")} • #${offer.optString("id").take(8)}") }
+            )
+        }
+        val selectedHistory = history
+        val confirmedPaid = selectedHistory.filter { it.optString("status") == "CONFIRMED" }.sumOf { it.optLong("amount_minor") }
+        val selectedOffer = accepted.firstOrNull { it.optString("id") == selectedLoan }
+        val totalPayable = selectedOffer?.optJSONObject("terms_snapshot")?.optLong("total_payable_minor") ?: 0L
+        Text("Salio la cloud: TZS ${"%,d".format((totalPayable - confirmedPaid).coerceAtLeast(0L))}", fontWeight = FontWeight.Bold)
+        OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Kiasi kilichopokelewa (TZS)") }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            RepayMethods.forEach { value ->
+                FilterChip(selected = method == value, onClick = { method = value }, label = { Text(value, fontSize = 10.sp) })
+            }
+        }
+        OutlinedTextField(reference, { reference = it }, label = { Text("Namba ya muamala (ikiwa ipo)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(note, { note = it }, label = { Text("Maelezo") }, modifier = Modifier.fillMaxWidth())
+        Button(
+            enabled = !busy && selectedLoan.isNotBlank() && amount.toLongOrNull()?.let { it > 0 && it <= (totalPayable - confirmedPaid) } == true &&
+                (method == "CASH" || reference.isNotBlank()),
+            modifier = Modifier.fillMaxWidth(),
+            onClick = {
+                scope.launch {
+                    busy = true
+                    try {
+                        client.recordLenderRepayment(
+                            loanId = selectedLoan,
+                            amountMinor = amount.toLong(),
+                            paidAtIso = Instant.now().toString(),
+                            paymentMethod = method,
+                            transactionReference = reference.trim(),
+                            note = note.trim()
+                        )
+                        message = "Malipo yamehifadhiwa kwenye cloud."
+                        amount = ""; reference = ""; note = ""
+                        refresh()
+                    } catch (error: Exception) { message = error.message ?: "Imeshindikana kurekodi malipo." }
+                    finally { busy = false }
+                }
+            }
+        ) { Text("Hifadhi malipo") }
+        Text("Historia ya malipo", fontWeight = FontWeight.Bold)
+        if (history.isEmpty()) Text("Bado hakuna malipo.")
+        history.forEach { row ->
+            Text("TZS ${"%,d".format(row.optLong("amount_minor"))} • ${row.optString("status")} • ${row.optString("reported_paid_at").take(10)}")
+        }
+        if (message.isNotBlank()) Text(message, fontSize = 13.sp)
+    }
+}

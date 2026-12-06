@@ -36,7 +36,7 @@ The current calculation helper uses flat/simple interest at the agreed monthly r
 ## Build
 Open this repository in Android Studio with JDK 17 and Android SDK 35 installed, then sync the Gradle project and run the app configuration.
 
-The project is at its foundation stage. Invitation activation, authenticated multi-user synchronization, full payment-evidence picker/review UI, immutable audit-event history, backup/restore, automated tests and release APK verification remain to be completed.
+The project remains in development and testing. The cloud invitation and loan-offer backend is deployed to the separate BREM Supabase project, and the Android lender/customer flows are implemented in the open feature pull requests. End-to-end tests on real Android devices, full payment-evidence picker/review UI, immutable audit-event history, backup/restore, and signed release APK verification remain outstanding.
 
 
 ## BREM customer accounts and invitations

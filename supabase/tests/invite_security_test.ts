@@ -1,0 +1,31 @@
+import {
+  isValidInviteToken,
+  isValidPassword,
+  randomHex,
+  sha256Hex,
+} from "../functions/_shared/invite_security.ts";
+
+Deno.test("invite tokens must be 256-bit lowercase hexadecimal", () => {
+  if (!isValidInviteToken("a".repeat(64))) throw new Error("Valid token was rejected");
+  if (isValidInviteToken("a".repeat(63))) throw new Error("Short token was accepted");
+  if (isValidInviteToken("A".repeat(64))) throw new Error("Uppercase token was accepted");
+  if (isValidInviteToken("g".repeat(64))) throw new Error("Non-hex token was accepted");
+});
+
+Deno.test("random invite token has the required 64-character format", () => {
+  const token = randomHex(32);
+  if (!isValidInviteToken(token)) throw new Error("Generated token format is invalid");
+});
+
+Deno.test("password length policy is enforced", () => {
+  if (!isValidPassword("BremPass8")) throw new Error("Valid password was rejected");
+  if (isValidPassword("short")) throw new Error("Short password was accepted");
+  if (isValidPassword("x".repeat(129))) throw new Error("Oversized password was accepted");
+});
+
+Deno.test("SHA-256 helper returns the known empty-string digest", async () => {
+  const digest = await sha256Hex("");
+  if (digest !== "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") {
+    throw new Error("SHA-256 digest did not match the known value");
+  }
+});

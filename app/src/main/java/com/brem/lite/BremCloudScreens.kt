@@ -1,0 +1,469 @@
+package com.brem.lite
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.brem.lite.data.cloud.BremCloudClient
+import com.brem.lite.data.cloud.BremCloudException
+import com.brem.lite.data.cloud.BremCloudSession
+import com.brem.lite.data.local.BremDatabase
+import com.brem.lite.data.local.LoanInterestCalculator
+import com.brem.lite.data.local.LoanTermUnit
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val CloudGreen = androidx.compose.ui.graphics.Color(0xFF159B70)
+private val CloudNavy = androidx.compose.ui.graphics.Color(0xFF10243A)
+private val CloudMuted = androidx.compose.ui.graphics.Color(0xFF687789)
+
+@Composable
+fun BremCloudGate(
+    client: BremCloudClient,
+    inviteToken: String?,
+    onAuthenticated: (BremCloudSession, String) -> Unit,
+    onInviteConsumed: () -> Unit,
+    onContinueOffline: () -> Unit
+) {
+    var role by rememberSaveable { mutableStateOf("LENDER") }
+    var createLender by rememberSaveable { mutableStateOf(false) }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var email by rememberSaveable { mutableStateOf("") }
+    var customerCode by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var confirmPassword by rememberSaveable { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var message by rememberSaveable { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("BREM LITE", color = CloudNavy, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(8.dp))
+        if (!client.isConfigured) {
+            Text("Akaunti za mtandaoni bado hazijaunganishwa.", color = CloudNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("BREM inahitaji project yake tofauti ya cloud. Hakuna taarifa za mteja zitakazotumwa kwenye GUNX SMART BUSINESS.", color = CloudMuted)
+            return@Column
+        }
+
+        if (!inviteToken.isNullOrBlank()) {
+            Text("Karibu BREM Lite", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Tengeneza password yako binafsi. Usimpe mtu mwingine password hii.", color = CloudMuted)
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = password, onValueChange = { password = it },
+                label = { Text("Tengeneza password (angalau herufi 8)") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = confirmPassword, onValueChange = { confirmPassword = it },
+                label = { Text("Rudia password") },
+                visualTransformation = PasswordVisualTransformation(),
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(16.dp))
+            Button(
+                enabled = !busy && password.length >= 8 && password == confirmPassword,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    busy = true
+                    message = ""
+                    scope.launch {
+                        try {
+                            val (_, session) = client.activateCustomerInvite(inviteToken, password)
+                            onInviteConsumed()
+                            onAuthenticated(session, "customer")
+                        } catch (error: Exception) {
+                            message = error.message ?: "Imeshindikana kufungua akaunti."
+                        } finally { busy = false }
+                    }
+                }
+            ) { Text(if (busy) "Inafungua akaunti..." else "Fungua Akaunti Yangu") }
+        } else {
+            Text("Ingia kwenye akaunti yako", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { role = "LENDER"; message = "" }, modifier = Modifier.weight(1f)) {
+                    Text(if (role == "LENDER") "✓ Mkopeshaji" else "Mkopeshaji")
+                }
+                OutlinedButton(onClick = { role = "CUSTOMER"; createLender = false; message = "" }, modifier = Modifier.weight(1f)) {
+                    Text(if (role == "CUSTOMER") "✓ Mteja" else "Mteja")
+                }
+            }
+            if (role == "LENDER" && createLender) {
+                OutlinedTextField(fullName, { fullName = it }, label = { Text("Jina kamili") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            if (role == "LENDER") {
+                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            } else {
+                OutlinedTextField(customerCode, { customerCode = it.uppercase() }, label = { Text("Customer ID ya BREM") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            }
+            OutlinedTextField(
+                password, { password = it },
+                label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(),
+                singleLine = true, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(14.dp))
+            Button(
+                enabled = !busy && password.length >= 8 &&
+                    (if (role == "LENDER") email.contains("@") else customerCode.matches(Regex("BRM-[A-F0-9]{8}"))),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    busy = true
+                    message = ""
+                    scope.launch {
+                        try {
+                            val session = if (role == "LENDER") {
+                                if (createLender) {
+                                    client.registerLender(email, password, fullName)
+                                    client.refreshSessionIfNeeded()
+                                        ?: client.signInLender(email, password)
+                                } else client.signInLender(email, password)
+                            } else client.signInCustomer(customerCode, password)
+                            val user = client.currentUser()
+                            val appMeta = user.optJSONObject("app_metadata") ?: JSONObject()
+                            val actualRole = appMeta.optString("brem_role").ifBlank { "lender" }
+                            if (actualRole != role.lowercase()) {
+                                client.signOut()
+                                throw BremCloudException("Aina ya akaunti haifanani na chaguo lako. Chagua Mkopeshaji au Mteja sahihi.")
+                            }
+                            onAuthenticated(session, actualRole)
+                        } catch (error: Exception) {
+                            message = error.message ?: "Imeshindikana kuingia."
+                        } finally { busy = false }
+                    }
+                }
+            ) { Text(if (busy) "Tafadhali subiri..." else if (role == "LENDER" && createLender) "Fungua Akaunti ya Mkopeshaji" else "Ingia") }
+            if (role == "LENDER") {
+                OutlinedButton(
+                    onClick = { createLender = !createLender; message = "" },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (createLender) "Nina akaunti tayari — Ingia" else "Sina akaunti — Jisajili") }
+            }
+            if (role == "LENDER") {
+                OutlinedButton(
+                    onClick = onContinueOffline,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Endelea bila mtandao (tumia taarifa za simu hii)") }
+            }
+        }
+        if (message.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(message, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+        }
+    }
+}
+
+
+@Composable
+fun BremCloudRoot(
+    database: BremDatabase,
+    client: BremCloudClient,
+    inviteToken: String?,
+    onInviteConsumed: () -> Unit,
+    darkMode: Boolean,
+    onToggleDarkMode: () -> Unit
+) {
+    val context = LocalContext.current
+    val rootScope = rememberCoroutineScope()
+    var session by remember { mutableStateOf<BremCloudSession?>(null) }
+    var role by remember { mutableStateOf("") }
+    var checking by remember { mutableStateOf(true) }
+    var offlineMode by rememberSaveable { mutableStateOf(false) }
+    var accountBlocked by remember { mutableStateOf(false) }
+
+    LaunchedEffect(client) {
+        if (client.isConfigured) {
+            val restored = client.refreshSessionIfNeeded()
+            if (restored != null) {
+                try {
+                    val user = client.currentUser()
+                    val appMeta = user.optJSONObject("app_metadata") ?: JSONObject()
+                    val restoredRole = appMeta.optString("brem_role").ifBlank { "lender" }
+                    if (restoredRole == "customer") {
+                        role = "customer"
+                        session = restored
+                    } else {
+                        val prefs = context.getSharedPreferences("brem_local_tenant", android.content.Context.MODE_PRIVATE)
+                        val boundOwner = prefs.getString("lender_user_id", null)
+                        if (boundOwner == null) {
+                            prefs.edit().putString("lender_user_id", restored.userId).apply()
+                            role = "lender"
+                            session = restored
+                        } else if (boundOwner == restored.userId) {
+                            role = "lender"
+                            session = restored
+                        } else {
+                            accountBlocked = true
+                        }
+                    }
+                } catch (_: Exception) {
+                    client.signOut()
+                }
+            }
+        }
+        checking = false
+    }
+
+    if (checking) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            CircularProgressIndicator()
+            Text("Inakagua akaunti...", color = CloudMuted)
+        }
+    } else if (accountBlocked) {
+        Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
+            Text("Kifaa hiki kimefungwa kwa akaunti nyingine ya mkopeshaji.", color = CloudNavy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("Taarifa za ndani za kifaa hiki hazitaonyeshwa kwa akaunti tofauti. Tumia akaunti ya awali ya mkopeshaji kwenye kifaa hiki.", color = CloudMuted)
+            Button(onClick = {
+                rootScope.launch {
+                    client.signOut()
+                    accountBlocked = false
+                }
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text("Toka kwenye akaunti hii")
+            }
+        }
+    } else if (session != null && role == "customer") {
+        BremCustomerCloudHome(client) {
+            rootScope.launch {
+                client.signOut()
+                session = null
+                role = ""
+            }
+        }
+    } else if (session != null && role == "lender") {
+        BremLiteStartScreen(
+            database = database,
+            darkMode = darkMode,
+            onToggleDarkMode = onToggleDarkMode,
+            cloudClient = client,
+            onSignOut = {
+                // Local records remain on this installation and stay bound to this lender.
+                rootScope.launch {
+                    client.signOut()
+                    session = null
+                    role = ""
+                }
+            }
+        )
+    } else if (offlineMode) {
+        BremLiteStartScreen(
+            database = database,
+            darkMode = darkMode,
+            onToggleDarkMode = onToggleDarkMode,
+            cloudClient = null,
+            onSignOut = { offlineMode = false }
+        )
+    } else if (!client.isConfigured) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text("BREM LITE", color = CloudNavy, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+            Text("BREM Cloud bado haijaunganishwa.", color = CloudNavy, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Taarifa za wateja zitaendelea kuhifadhiwa kwenye simu pekee. Ili kutuma link za mwaliko na kufungua akaunti za wateja, tunahitaji project tofauti ya BREM Supabase. GUNX haitatumika.",
+                color = CloudMuted
+            )
+            if (inviteToken.isNullOrBlank()) {
+                Button(onClick = { offlineMode = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Endelea bila mtandao (mkopeshaji pekee)")
+                }
+            } else {
+                Text("Mwaliko huu hauwezi kuamilishwa hadi BREM Cloud iunganishwe.", color = MaterialTheme.colorScheme.error)
+            }
+        }
+    } else {
+        BremCloudGate(
+            client = client,
+            inviteToken = inviteToken,
+            onContinueOffline = { offlineMode = true },
+            onAuthenticated = { signedIn, signedInRole ->
+                session = signedIn
+                role = signedInRole
+                if (signedInRole == "lender") {
+                    val prefs = context.getSharedPreferences("brem_local_tenant", android.content.Context.MODE_PRIVATE)
+                    val boundOwner = prefs.getString("lender_user_id", null)
+                    if (boundOwner == null) prefs.edit().putString("lender_user_id", signedIn.userId).apply()
+                    else if (boundOwner != signedIn.userId) {
+                        accountBlocked = true
+                        session = null
+                        role = ""
+                    }
+                }
+            },
+            onInviteConsumed = onInviteConsumed
+        )
+    }
+}
+
+@Composable
+fun BremCustomerCloudHome(
+    client: BremCloudClient,
+    onSignOut: () -> Unit
+) {
+    var profile by remember { mutableStateOf<JSONObject?>(null) }
+    var offers by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var busy by remember { mutableStateOf(true) }
+    var message by remember { mutableStateOf("") }
+    var reviewedChecks by remember { mutableStateOf(setOf<String>()) }
+    var receivedChecks by remember { mutableStateOf(setOf<String>()) }
+    val scope = rememberCoroutineScope()
+
+    suspend fun refresh() {
+        busy = true
+        try {
+            val account = client.customerAccount()
+            profile = account
+            val rows: JSONArray = client.customerLoanOffers(account.optString("id"))
+            offers = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+        } catch (error: Exception) {
+            message = error.message ?: "Imeshindikana kupakia taarifa."
+        } finally { busy = false }
+    }
+    LaunchedEffect(Unit) { refresh() }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
+        Text("BREM LITE", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Text(
+            if (profile == null) "Dashibodi ya Mteja" else "Habari, ${profile?.optString("full_name") ?: ""}!",
+            color = CloudNavy, fontSize = 23.sp, fontWeight = FontWeight.Bold
+        )
+        Text("Customer ID: ${profile?.optString("customer_code") ?: "—"}", color = CloudMuted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { scope.launch { refresh() } }) { Text("Onyesha upya") }
+            OutlinedButton(onClick = onSignOut) { Text("Toka") }
+        }
+        if (busy) CircularProgressIndicator()
+        if (offers.isEmpty() && !busy) {
+            Text("Bado hakuna ofa ya mkopo iliyotumwa kwenye akaunti yako.", color = CloudMuted)
+        }
+        offers.forEach { offer ->
+            val terms = offer.optJSONObject("terms_snapshot") ?: JSONObject()
+            val loanId = offer.optString("id")
+            val status = offer.optString("status")
+            val principal = terms.optLong("principal_minor")
+            val interestBps = terms.optInt("monthly_interest_basis_points")
+            val duration = terms.optInt("term_value")
+            val unit = terms.optString("term_unit")
+            val calculatedTotal = runCatching {
+                LoanInterestCalculator.calculate(
+                    principal, interestBps, duration, LoanTermUnit.valueOf(unit)
+                ).totalPayable
+            }.getOrDefault(0L)
+            val total = terms.optLong("total_payable_minor", calculatedTotal)
+            val totalInterest = terms.optLong("interest_minor", (total - principal).coerceAtLeast(0L))
+            Card(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Masharti ya mkopo", color = CloudNavy, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text("Kiasi: TZS ${"%,d".format(principal)}", color = CloudNavy)
+                    Text("Riba kwa mwezi: ${"%.2f".format(interestBps / 100.0)}%", color = CloudNavy)
+                    Text("Riba yote: TZS ${"%,d".format(totalInterest)}", color = CloudNavy)
+                    Text("Muda: $duration $unit", color = CloudNavy)
+                    Text("Jumla ya kulipa: TZS ${"%,d".format(total)}", color = CloudNavy, fontWeight = FontWeight.Bold)
+                    Text("Mwisho wa malipo: ${terms.optString("due_at", "—").take(10)}", color = CloudNavy)
+                    Text("Simu ya mtoa huduma: ${terms.optString("service_provider_phone", "—")}", color = CloudNavy)
+                    Text("Njia ya kupokea fedha: ${terms.optString("disbursement_method", "—")}", color = CloudNavy)
+                    if (terms.optString("notes").isNotBlank()) Text("Maelezo: ${terms.optString("notes")}", color = CloudMuted, fontSize = 12.sp)
+                    Text("Hali: $status", color = CloudGreen, fontWeight = FontWeight.Bold)
+                    if (status == "PENDING_CUSTOMER") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = loanId in reviewedChecks,
+                                onCheckedChange = { checked ->
+                                    reviewedChecks = if (checked) reviewedChecks + loanId else reviewedChecks - loanId
+                                }
+                            )
+                            Text("Nimekagua na kuelewa kiasi, riba, muda na tarehe ya mwisho.", color = CloudNavy, fontSize = 12.sp)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = loanId in receivedChecks,
+                                onCheckedChange = { checked ->
+                                    receivedChecks = if (checked) receivedChecks + loanId else receivedChecks - loanId
+                                }
+                            )
+                            Text("Nathibitisha kuwa nimepokea kiasi cha mkopo kilichoonyeshwa.", color = CloudNavy, fontSize = 12.sp)
+                        }
+                        Button(
+                            enabled = loanId in reviewedChecks && loanId in receivedChecks,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        client.respondToLoanOffer(
+                                            loanId,
+                                            true,
+                                            "Nimekagua masharti na kuthibitisha kupokea kiasi cha mkopo kilichoonyeshwa.",
+                                            offer.optString("terms_hash"),
+                                            reviewedTerms = true,
+                                            confirmedReceivedAmount = true
+                                        )
+                                        reviewedChecks = reviewedChecks - loanId
+                                        receivedChecks = receivedChecks - loanId
+                                        message = "Umeikubali ofa. Mkopeshaji amepewa taarifa."
+                                        refresh()
+                                    } catch (error: Exception) { message = error.message ?: "Imeshindikana." }
+                                }
+                            }
+                        ) { Text("NAKUBALI MASHARTI") }
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        client.respondToLoanOffer(loanId, false, "Sikubaliani na ofa hii.")
+                                        message = "Umeikataa ofa hii."
+                                        refresh()
+                                    } catch (error: Exception) { message = error.message ?: "Imeshindikana." }
+                                }
+                            }
+                        ) { Text("KATAA OFA") }
+                    } else if (status == "ACCEPTED") {
+                        Text("Umeshakubali masharti haya. Mabadiliko ya masharti yatahitaji ofa mpya.", color = CloudGreen, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+        if (message.isNotBlank()) Text(message, color = CloudMuted, fontSize = 13.sp)
+        Spacer(Modifier.height(18.dp))
+        Text("Akaunti hii inaonyesha taarifa zako pekee.", color = CloudMuted, fontSize = 12.sp)
+    }
+}

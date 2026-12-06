@@ -4,6 +4,16 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
 }
+// These are public client settings (never put a service-role key in the Android app).
+// CI/local overrides are optional; the defaults point only to the separate BREM project.
+val bremSupabaseUrl = providers.gradleProperty("BREM_SUPABASE_URL").orNull?.takeIf { it.isNotBlank() }
+    ?: providers.environmentVariable("BREM_SUPABASE_URL").orNull?.takeIf { it.isNotBlank() }
+    ?: "https://lyzchebmehgcbfbmjmhb.supabase.co"
+val bremSupabaseKey = providers.gradleProperty("BREM_SUPABASE_PUBLISHABLE_KEY").orNull?.takeIf { it.isNotBlank() }
+    ?: providers.environmentVariable("BREM_SUPABASE_PUBLISHABLE_KEY").orNull?.takeIf { it.isNotBlank() }
+    ?: "sb_publishable_SRXmaLg2VJEVrh2miCLh_A_PnNqhWqi"
+fun buildConfigString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
 android {
     namespace = "com.brem.lite"
     compileSdk = 35
@@ -13,8 +23,13 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        buildConfigField("String", "BREM_SUPABASE_URL", buildConfigString(bremSupabaseUrl))
+        buildConfigField("String", "BREM_SUPABASE_PUBLISHABLE_KEY", buildConfigString(bremSupabaseKey))
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -41,4 +56,5 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
     implementation("androidx.datastore:datastore-preferences:1.1.3")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }

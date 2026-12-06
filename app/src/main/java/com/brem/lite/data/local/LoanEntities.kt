@@ -13,6 +13,8 @@ data class CustomerEntity(
     val phone: String,
     // Sensitive identity data: keep out of customer-facing screens and logs.
     @ColumnInfo(defaultValue = "''") val nidaNumber: String = "",
+    @ColumnInfo(defaultValue = "''") val cloudCustomerId: String = "",
+    @ColumnInfo(defaultValue = "''") val customerCode: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val isActive: Boolean = true
 )

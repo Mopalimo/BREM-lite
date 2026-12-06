@@ -1,6 +1,8 @@
 package com.brem.lite
 
 import android.os.Bundle
+import android.content.Intent
+import com.brem.lite.data.cloud.BremCloudClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -38,9 +40,11 @@ private val NoticeSurface: Color @Composable get() = if (LocalBremDark.current) 
 
 class MainActivity : ComponentActivity() {
     private var darkMode by mutableStateOf(false)
+    private var pendingInviteToken by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingInviteToken = extractInviteToken(intent)
         val preferences = getSharedPreferences("brem_lite_preferences", MODE_PRIVATE)
         darkMode = preferences.getBoolean("dark_mode", false)
         setContent {
@@ -63,8 +67,12 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = colors) {
                 CompositionLocalProvider(LocalBremDark provides useDark) {
                     Surface(Modifier.fillMaxSize(), color = Canvas) {
-                        BremLiteStartScreen(
-                            (application as BremLiteApplication).database,
+                        val cloudClient = remember { BremCloudClient(applicationContext) }
+                        BremCloudRoot(
+                            database = (application as BremLiteApplication).database,
+                            client = cloudClient,
+                            inviteToken = pendingInviteToken,
+                            onInviteConsumed = { pendingInviteToken = null },
                             darkMode = useDark,
                             onToggleDarkMode = {
                                 val next = !darkMode
@@ -77,19 +85,32 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingInviteToken = extractInviteToken(intent)
+    }
+
+    private fun extractInviteToken(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        if (uri.scheme != "brem-lite" || uri.host != "invite") return null
+        return uri.getQueryParameter("token")?.takeIf { it.matches(Regex("[a-f0-9]{64}")) }
+    }
 }
 
 private enum class LenderPage { HOME, NEW_LOAN, RECORD_PAYMENT, PAYMENT_REVIEW }
 private enum class CustomerPage { HOME, LOAN_OFFER, REPORT_PAYMENT }
 
 @Composable
-private fun BremLiteStartScreen(
+fun BremLiteStartScreen(
     database: com.brem.lite.data.local.BremDatabase,
     darkMode: Boolean,
-    onToggleDarkMode: () -> Unit
+    onToggleDarkMode: () -> Unit,
+    cloudClient: BremCloudClient? = null,
+    onSignOut: (() -> Unit)? = null
 ) {
     var language by rememberSaveable { mutableStateOf("sw") }
-    var dashboard by rememberSaveable { mutableStateOf("lender") }
     var lenderPage by rememberSaveable { mutableStateOf(LenderPage.HOME.name) }
     var customerPage by rememberSaveable { mutableStateOf(CustomerPage.HOME.name) }
     var customerName by rememberSaveable { mutableStateOf("") }
@@ -131,35 +152,16 @@ private fun BremLiteStartScreen(
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
-            Text(if (sw) "Karibu kwenye BREM Lite" else "Welcome to BREM Lite", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(if (sw) "Chagua dashibodi ya kuangalia." else "Choose a dashboard to preview.", color = Muted, fontSize = 14.sp)
+            Text(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Simamia wateja, mikopo na marejesho." else "Manage customers, loans and repayments.", color = Muted, fontSize = 14.sp)
             Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                DashboardChoice(if (sw) "Mkopeshaji" else "Lender", dashboard == "lender", Modifier.weight(1f)) {
-                    dashboard = "lender"; previewNotice = ""
-                }
-                DashboardChoice(if (sw) "Mteja" else "Customer", dashboard == "customer", Modifier.weight(1f)) {
-                    dashboard = "customer"; previewNotice = ""
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            if (dashboard == "lender") {
-                LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
-                Spacer(Modifier.height(14.dp))
-                when (LenderPage.valueOf(lenderPage)) {
-                    LenderPage.HOME -> LenderHome(sw, database)
-                    LenderPage.NEW_LOAN -> NewLoanPreview(sw, database) { previewNotice = it }
-                    LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
-                    LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
-                }
-            } else {
-                CustomerNavigation(sw, customerPage) { customerPage = it; previewNotice = "" }
-                Spacer(Modifier.height(14.dp))
-                when (CustomerPage.valueOf(customerPage)) {
-                    CustomerPage.HOME -> CustomerHome(sw, customerName, { customerName = it })
-                    CustomerPage.LOAN_OFFER -> LoanOfferPreview(sw) { previewNotice = it }
-                    CustomerPage.REPORT_PAYMENT -> RepaymentReportPreview(sw) { previewNotice = it }
-                }
+            LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
+            Spacer(Modifier.height(14.dp))
+            when (LenderPage.valueOf(lenderPage)) {
+                LenderPage.HOME -> LenderHome(sw, database, cloudClient)
+                LenderPage.NEW_LOAN -> NewLoanPreview(sw, database, cloudClient) { previewNotice = it }
+                LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
+                LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
             }
             if (previewNotice.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -167,7 +169,7 @@ private fun BremLiteStartScreen(
             }
             Spacer(Modifier.height(20.dp))
             Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
-            Text(if (sw) "Muonekano wa majaribio. Uthibitishaji wa mwaliko na akaunti tofauti za vifaa bado vinajengwa." else "Preview only. Invitation verification and separate device accounts are still being built.", color = Muted, fontSize = 12.sp)
+            if (onSignOut != null) TextButton(onClick = onSignOut) { Text(if (sw) "Toka kwenye akaunti" else "Sign out", color = Emerald) }
         }
     }
 }
@@ -192,7 +194,7 @@ private fun CustomerNavigation(sw: Boolean, selected: String, onSelect: (String)
 }
 
 @Composable
-private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase) {
+private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase, cloudClient: BremCloudClient?) {
     val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
@@ -233,7 +235,7 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
         }
     }
     Spacer(Modifier.height(12.dp))
-    CustomerRecordsPanel(database, sw)
+    CustomerRecordsPanel(database, sw, cloudClient)
     Spacer(Modifier.height(12.dp))
     InfoCard(
         if (sw) "Kumbuka" else "Reminder",
@@ -275,6 +277,7 @@ private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Un
 private fun NewLoanPreview(
     sw: Boolean,
     database: com.brem.lite.data.local.BremDatabase,
+    cloudClient: BremCloudClient?,
     onPreview: (String) -> Unit
 ) {
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
@@ -375,6 +378,32 @@ private fun NewLoanPreview(
                                 }
                                 existing.id
                             }
+                            val localCustomer = requireNotNull(database.customerDao().findById(customerId))
+                            var inviteUrl = ""
+                            var cloudCustomerId = localCustomer.cloudCustomerId
+                            if (cloudClient?.isConfigured == true) {
+                                if (cloudCustomerId.isBlank()) {
+                                    val invite = cloudClient.createCustomerInvite(cleanName, cleanPhone)
+                                    cloudCustomerId = invite.optString("customer_id")
+                                    inviteUrl = invite.optString("invite_url")
+                                    val customerCode = invite.optString("customer_code")
+                                    require(cloudCustomerId.isNotBlank() && customerCode.isNotBlank() && inviteUrl.startsWith("https://")) {
+                                        "Server haikurudisha taarifa sahihi za mwaliko."
+                                    }
+                                    database.customerDao().updateCloudDetails(customerId, cloudCustomerId, customerCode)
+                                }
+                                cloudClient.createLoanOffer(
+                                    cloudCustomerId = cloudCustomerId,
+                                    principalMinor = principal,
+                                    monthlyInterestBasisPoints = rateBps,
+                                    termValue = term,
+                                    termUnit = unitValue.name,
+                                    disbursementMethod = if (method == "M-PESA") "MPESA" else "CASH",
+                                    serviceProviderPhone = providerPhone.trim(),
+                                    notes = terms.trim()
+                                )
+                            }
+
                             val loanId = com.brem.lite.data.local.LoanWorkflow(
                                 database.loanDao(), database.repaymentDao()
                             ).createLoanOffer(
@@ -391,6 +420,10 @@ private fun NewLoanPreview(
                                     serviceProviderPhone = providerPhone.trim()
                                 )
                             )
+                            if (inviteUrl.isNotBlank()) {
+                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", inviteUrl))
+                            }
                             customerName = ""
                             customerPhone = ""
                             customerNida = ""
@@ -398,9 +431,11 @@ private fun NewLoanPreview(
                             rate = ""
                             terms = ""
                             providerPhone = ""
+                            val cloudMessage = if (cloudClient?.isConfigured == true) {
+                                if (inviteUrl.isNotBlank()) " • Link ya mwaliko imenakiliwa: $inviteUrl" else " • Ofa imetumwa kwenye akaunti ya mteja."
+                            } else " • Ofa imehifadhiwa kwenye simu pekee; unganisha BREM Cloud ili kuituma kwa mteja."
                             onPreview(
-                                if (sw) "OFA #$loanId imehifadhiwa. Taarifa za mteja zimehifadhiwa kwa usalama; ofa inasubiri mteja akubali." 
-                                else "Offer #$loanId saved. Customer details are stored securely; the offer is awaiting customer acceptance."
+                                (if (sw) "OFA #$loanId imehifadhiwa na inasubiri uthibitisho wa mteja." else "Offer #$loanId saved and awaits customer confirmation.") + cloudMessage
                             )
                         } catch (error: Exception) {
                             onPreview(error.message ?: if (sw) "Imeshindikana kuhifadhi ofa." else "Could not save the offer.")
@@ -769,7 +804,7 @@ private fun DashboardCard(title: String, subtitle: String, items: List<Pair<Stri
 
 
 @Composable
-private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase, sw: Boolean) {
+private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase, sw: Boolean, cloudClient: BremCloudClient?) {
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -777,6 +812,39 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
     var phone by rememberSaveable { mutableStateOf("") }
     var nida by rememberSaveable { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
+    var invitingCustomerId by rememberSaveable { mutableStateOf(0L) }
+    var latestInviteUrl by remember { mutableStateOf("") }
+    var latestInviteCustomerId by remember { mutableStateOf(0L) }
+
+    fun generateCustomerInvite(customer: com.brem.lite.data.local.CustomerEntity) {
+        val cloud = cloudClient
+        if (cloud == null || !cloud.isConfigured) {
+            message = if (sw) "BREM Cloud haijaunganishwa." else "BREM Cloud is not configured."
+            return
+        }
+        invitingCustomerId = customer.id
+        scope.launch {
+            try {
+                val invite = cloud.createCustomerInvite(customer.fullName, customer.phone)
+                val cloudId = invite.optString("customer_id")
+                val code = invite.optString("customer_code")
+                val url = invite.optString("invite_url")
+                require(cloudId.isNotBlank() && code.isNotBlank() && url.startsWith("https://")) {
+                    "Server haikurudisha link sahihi ya mwaliko."
+                }
+                database.customerDao().updateCloudDetails(customer.id, cloudId, code)
+                latestInviteUrl = url
+                latestInviteCustomerId = customer.id
+                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", url))
+                message = if (sw) "Mwaliko mpya umetengenezwa. ID: $code. Link imenakiliwa." else "New invitation created. ID: $code. Link copied."
+            } catch (error: Exception) {
+                message = error.message ?: if (sw) "Imeshindikana kutengeneza link." else "Could not create invitation link."
+            } finally {
+                invitingCustomerId = 0L
+            }
+        }
+    }
 
     FormCard(
         if (sw) "Wateja waliosajiliwa" else "Saved customers",
@@ -787,7 +855,32 @@ private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase
         } else {
             customers.forEach { customer ->
                 val visibleNida = com.brem.lite.data.local.NidaCrypto.decrypt(customer.nidaNumber)
-                InfoCard(customer.fullName, "${customer.phone} • NIDA: ${visibleNida.takeLast(4).padStart(visibleNida.length, '•')}")
+                InfoCard(
+                    customer.fullName,
+                    "${customer.phone} • NIDA: ${visibleNida.takeLast(4).padStart(visibleNida.length, '•')}" +
+                        if (customer.customerCode.isBlank()) "" else " • ID: ${customer.customerCode}"
+                )
+                if (latestInviteCustomerId == customer.id && latestInviteUrl.isNotBlank()) {
+                    OutlinedButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", latestInviteUrl))
+                            message = if (sw) "Link imenakiliwa. Mtumie mteja." else "Invitation link copied. Send it to the customer."
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (sw) "Nakili link ya mwaliko" else "Copy invitation link") }
+                }
+                OutlinedButton(
+                    enabled = cloudClient?.isConfigured == true && invitingCustomerId != customer.id,
+                    onClick = { generateCustomerInvite(customer) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (invitingCustomerId == customer.id) (if (sw) "Inatengeneza link..." else "Creating link...")
+                        else if (customer.cloudCustomerId.isNotBlank()) (if (sw) "Tengeneza link mpya" else "Create a new link")
+                        else (if (sw) "Tengeneza link ya mteja" else "Create customer invitation")
+                    )
+                }
             }
         }
         Field(if (sw) "Jina kamili la mteja" else "Customer full name", fullName) { fullName = it }

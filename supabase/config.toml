@@ -1,0 +1,16 @@
+project_id = "brem-lite"
+
+[functions.customer-invite]
+verify_jwt = false
+
+[functions.accept-customer-invite]
+verify_jwt = false
+
+[functions.create-customer-invite]
+verify_jwt = true
+
+[functions.create-loan-offer]
+verify_jwt = true
+
+[functions.respond-loan-offer]
+verify_jwt = true

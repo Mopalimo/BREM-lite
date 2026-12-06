@@ -39,7 +39,8 @@ data class LoanEntity(
     @ColumnInfo(defaultValue = "'PENDING_CUSTOMER'") val acceptanceStatus: String = "PENDING_CUSTOMER",
     val customerAcceptedAt: Long? = null,
     @ColumnInfo(defaultValue = "''") val customerResponseNote: String = "",
-    @ColumnInfo(defaultValue = "''") val serviceProviderPhone: String = ""
+    @ColumnInfo(defaultValue = "''") val serviceProviderPhone: String = "",
+    @ColumnInfo(defaultValue = "''") val cloudLoanId: String = ""
 )
 
 @Entity(tableName = "repayments", foreignKeys = [ForeignKey(

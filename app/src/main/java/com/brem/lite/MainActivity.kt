@@ -203,6 +203,28 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
     val activeLoans = loans.count { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
     val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
 
+    LaunchedEffect(cloudClient) {
+        if (cloudClient != null) {
+            runCatching {
+                val cloudOffers = cloudClient.lenderLoanOffers()
+                for (index in 0 until cloudOffers.length()) {
+                    val offer = cloudOffers.optJSONObject(index) ?: continue
+                    val cloudId = offer.optString("id")
+                    val status = offer.optString("status")
+                    if (cloudId.isBlank() || status !in listOf("ACCEPTED", "DECLINED")) continue
+                    val respondedAt = offer.optString("responded_at").takeIf { it.isNotBlank() }
+                        ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+                    database.loanDao().syncCloudResponse(
+                        cloudId,
+                        status,
+                        respondedAt,
+                        offer.optString("customer_response_note")
+                    )
+                }
+            }
+        }
+    }
+
     DashboardCard(
         if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard",
         if (sw) "Muhtasari wa mikopo yako" else "Your lending overview",

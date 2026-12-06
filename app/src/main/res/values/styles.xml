@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.BremLite" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/brem_brand_emerald</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">@color/brem_brand_background</item>
+        <item name="android:navigationBarColor">@color/brem_brand_background</item>
+        <item name="android:windowBackground">@drawable/brem_splash_background</item>
+        <item name="android:windowSplashScreenBackground">@color/brem_brand_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/brem_logo</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/brem_brand_background</item>
+    </style>
+</resources>

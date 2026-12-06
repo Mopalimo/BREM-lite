@@ -71,7 +71,8 @@ Deno.serve(async (req) => {
         .select("id, loan_id, amount_minor, reported_paid_at, payment_method, transaction_reference, note, status, submitted_at")
         .eq("customer_id", customer.id).eq("client_request_id", body.client_request_id).maybeSingle();
       if (existing && existing.loan_id === loan.id && existing.amount_minor === amount &&
-          existing.payment_method === method && existing.transaction_reference === (reference || null)) {
+          existing.payment_method === method && existing.transaction_reference === (reference || null) &&
+          existing.note === row.note && new Date(existing.reported_paid_at).getTime() === paidAt.getTime()) {
         return json(200, { report: existing, idempotent: true });
       }
       return json(409, { error: "This request ID was already used for a different payment." });

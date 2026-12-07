@@ -131,14 +131,63 @@ fun BremCustomerRepaymentPanel(
                     }
                 ) { Text(if (busy) "Inatuma..." else "Wasilisha ripoti ya malipo") }
             }
-            Text("Historia ya malipo", fontWeight = FontWeight.Bold)
+            val selectedOffer = accepted.firstOrNull { it.optString("id") == selectedLoan }
+            val totalPayable = selectedOffer?.optJSONObject("terms_snapshot")?.optLong("total_payable_minor") ?: 0L
+            val confirmedPaid = history.filter { it.optString("status") == "CONFIRMED" }
+                .sumOf { it.optLong("amount_minor") }
+            val remaining = (totalPayable - confirmedPaid).coerceAtLeast(0L)
+            if (selectedOffer != null) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Muhtasari wa deni", fontWeight = FontWeight.Bold)
+                        Text("Jumla ya kulipa: TZS ${"%,d".format(totalPayable)}")
+                        Text("Malipo yaliyothibitishwa: TZS ${"%,d".format(confirmedPaid)}")
+                        Text("Salio lililobaki: TZS ${"%,d".format(remaining)}", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Historia ya malipo", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                OutlinedButton(
+                    enabled = !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            try {
+                                history = if (selectedLoan.isNotBlank()) client.repaymentHistoryForLoan(selectedLoan).toObjectList() else emptyList()
+                                onRefresh()
+                                onMessage("Taarifa za malipo zimesasishwa.")
+                            } catch (error: Exception) {
+                                onMessage(error.message ?: "Imeshindikana kusasisha historia.")
+                            } finally { busy = false }
+                        }
+                    }
+                ) { Text("Sasisha") }
+            }
             if (history.isEmpty()) Text("Bado hakuna ripoti za malipo.")
             history.forEach { row ->
-                Text(
-                    "TZS ${"%,d".format(row.optLong("amount_minor"))} • ${row.optString("status")} • ${row.optString("reported_paid_at").take(10)}",
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (row.optString("reviewer_note").isNotBlank()) Text(row.optString("reviewer_note"), fontSize = 12.sp)
+                val status = row.optString("status")
+                val statusLabel = when (status) {
+                    "PENDING" -> "Inasubiri uthibitisho"
+                    "CONFIRMED" -> "Imethibitishwa"
+                    "DECLINED" -> "Imekataliwa"
+                    else -> status
+                }
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("TZS ${"%,d".format(row.optLong("amount_minor"))} • $statusLabel", fontWeight = FontWeight.Bold)
+                        Text("Tarehe ya malipo: ${row.optString("reported_paid_at").take(10)}")
+                        Text("Njia: ${row.optString("payment_method")}")
+                        if (row.optString("transaction_reference").isNotBlank()) {
+                            Text("Namba ya muamala: ${row.optString("transaction_reference")}")
+                        }
+                        if (status == "CONFIRMED") {
+                            Text("RISITI YA BREM • #${row.optString("id").take(8).uppercase()}", fontWeight = FontWeight.Bold)
+                            Text("Malipo haya yamekubaliwa na mkopeshaji.", fontSize = 12.sp)
+                        }
+                        if (row.optString("reviewer_note").isNotBlank()) Text("Maelezo: ${row.optString("reviewer_note")}", fontSize = 12.sp)
+                    }
+                }
             }
         }
     }

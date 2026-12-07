@@ -247,6 +247,7 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
     var offers by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var pending by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var history by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var historyLoanId by remember { mutableStateOf("") }
     var selectedLoan by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
     var method by rememberSaveable { mutableStateOf("CASH") }
@@ -265,7 +266,14 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
             if (offers.none { it.optString("id") == selectedLoan }) {
                 selectedLoan = offers.firstOrNull { it.optString("status") == "ACCEPTED" }?.optString("id").orEmpty()
             }
-            history = if (selectedLoan.isNotBlank()) client.repaymentHistoryForLoan(selectedLoan).toObjectList() else emptyList()
+            val loanId = selectedLoan
+            history = emptyList()
+            historyLoanId = loanId
+            val loadedHistory = if (loanId.isNotBlank()) client.repaymentHistoryForLoan(loanId).toObjectList() else emptyList()
+            if (selectedLoan == loanId) {
+                history = loadedHistory
+                historyLoanId = loanId
+            }
             message = ""
         } catch (error: Exception) {
             message = error.message ?: "Imeshindikana kupakia marejesho ya cloud."
@@ -273,10 +281,23 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
     }
     LaunchedEffect(client) { refresh() }
     LaunchedEffect(selectedLoan) {
-        if (selectedLoan.isNotBlank()) {
-            runCatching { client.repaymentHistoryForLoan(selectedLoan).toObjectList() }
-                .onSuccess { history = it }
-                .onFailure { message = it.message ?: "Imeshindikana kupakia historia." }
+        val loanId = selectedLoan
+        history = emptyList()
+        historyLoanId = loanId
+        if (loanId.isNotBlank()) {
+            runCatching { client.repaymentHistoryForLoan(loanId).toObjectList() }
+                .onSuccess { rows ->
+                    if (selectedLoan == loanId) {
+                        history = rows
+                        historyLoanId = loanId
+                    }
+                }
+                .onFailure {
+                    if (selectedLoan == loanId) {
+                        history = emptyList()
+                        onMessage(it.message ?: "Imeshindikana kupakia historia.")
+                    }
+                }
         }
     }
 
@@ -349,7 +370,7 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
                 label = { Text("${terms.optString("customer_name", "Mteja")} • #${offer.optString("id").take(8)}") }
             )
         }
-        val selectedHistory = history
+        val selectedHistory = if (historyLoanId == selectedLoan) history else emptyList()
         val confirmedPaid = selectedHistory.filter { it.optString("status") == "CONFIRMED" }.sumOf { it.optLong("amount_minor") }
         val selectedOffer = accepted.firstOrNull { it.optString("id") == selectedLoan }
         val selectedTerms = selectedOffer?.optJSONObject("terms_snapshot") ?: JSONObject()
@@ -377,16 +398,20 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
                 scope.launch {
                     busy = true
                     try {
+                        val loanId = selectedLoan
+                        val amountToRecord = amount.toLong()
                         client.recordLenderRepayment(
-                            loanId = selectedLoan,
-                            amountMinor = amount.toLong(),
+                            loanId = loanId,
+                            amountMinor = amountToRecord,
                             paidAtIso = Instant.now().toString(),
                             paymentMethod = method,
                             transactionReference = reference.trim(),
                             note = note.trim()
                         )
                         message = "Malipo yamehifadhiwa kwenye cloud."
-                        amount = ""; reference = ""; note = ""
+                        if (selectedLoan == loanId) {
+                            amount = ""; reference = ""; note = ""
+                        }
                         refresh()
                     } catch (error: Exception) { message = error.message ?: "Imeshindikana kurekodi malipo." }
                     finally { busy = false }

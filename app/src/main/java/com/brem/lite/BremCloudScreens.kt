@@ -1,5 +1,6 @@
 package com.brem.lite
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +57,9 @@ fun BremCloudGate(
     inviteToken: String?,
     onAuthenticated: (BremCloudSession, String) -> Unit,
     onInviteConsumed: () -> Unit,
-    onContinueOffline: () -> Unit
+    onContinueOffline: () -> Unit,
+    onGoogleSignIn: () -> Unit,
+    googleCallback: String? = null
 ) {
     var role by rememberSaveable { mutableStateOf("LENDER") }
     var createLender by rememberSaveable { mutableStateOf(false) }
@@ -67,12 +72,35 @@ fun BremCloudGate(
     var message by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
+    LaunchedEffect(googleCallback) {
+        if (!googleCallback.isNullOrBlank()) {
+            busy = true
+            try {
+                val session = client.completeGoogleOAuthCallback(googleCallback)
+                val user = client.currentUser()
+                val metadata = user.optJSONObject("app_metadata") ?: JSONObject()
+                val actualRole = metadata.optString("brem_role").ifBlank { "lender" }
+                if (actualRole != "lender") {
+                    client.signOut()
+                    throw BremCloudException("Google login hii inaruhusiwa kwa mkopeshaji pekee.")
+                }
+                onAuthenticated(session, actualRole)
+            } catch (error: Exception) {
+                message = error.message ?: "Google sign-in haikufanikiwa."
+            } finally { busy = false }
+        }
+    }
+
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
-        verticalArrangement = Arrangement.Center
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Image(painter = painterResource(id = R.drawable.brem_logo), contentDescription = "BREM Lite logo",
+            modifier = Modifier.fillMaxWidth().height(170.dp).padding(horizontal = 12.dp), contentScale = ContentScale.Fit)
         Text("BREM LITE", color = CloudNavy, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-        Spacer(Modifier.height(8.dp))
+        Text("Mikopo yako. Ufuatiliaji rahisi.", color = CloudMuted, fontSize = 13.sp)
+        Spacer(Modifier.height(18.dp))
         if (!client.isConfigured) {
             Text("Akaunti za mtandaoni bado hazijaunganishwa.", color = CloudNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("BREM inahitaji project yake tofauti ya cloud. Hakuna taarifa za mteja zitakazotumwa kwenye GUNX SMART BUSINESS.", color = CloudMuted)
@@ -115,7 +143,20 @@ fun BremCloudGate(
                 }
             ) { Text(if (busy) "Inafungua akaunti..." else "Fungua Akaunti Yangu") }
         } else {
+            Card(modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Ingia kwenye akaunti yako", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Chagua aina ya akaunti kisha ingia kwa taarifa zako.", color = CloudMuted, fontSize = 13.sp)
+            if (role == "LENDER") {
+                OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp)) {
+                    Text("G   Endelea kwa Google / Gmail", fontWeight = FontWeight.Bold)
+                }
+                Text("Au ingia kwa email na password", color = CloudMuted, fontSize = 12.sp)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { role = "LENDER"; message = "" }, modifier = Modifier.weight(1f)) {
                     Text(if (role == "LENDER") "✓ Mkopeshaji" else "Mkopeshaji")
@@ -180,6 +221,8 @@ fun BremCloudGate(
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Endelea bila mtandao (tumia taarifa za simu hii)") }
             }
+                }
+            }
         }
         if (message.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
@@ -195,6 +238,9 @@ fun BremCloudRoot(
     client: BremCloudClient,
     inviteToken: String?,
     onInviteConsumed: () -> Unit,
+    googleCallback: String?,
+    onGoogleCallbackConsumed: () -> Unit,
+    onGoogleSignIn: () -> Unit,
     darkMode: Boolean,
     onToggleDarkMode: () -> Unit
 ) {
@@ -312,6 +358,8 @@ fun BremCloudRoot(
             client = client,
             inviteToken = inviteToken,
             onContinueOffline = { offlineMode = true },
+            onGoogleSignIn = onGoogleSignIn,
+            googleCallback = googleCallback,
             onAuthenticated = { signedIn, signedInRole ->
                 session = signedIn
                 role = signedInRole
@@ -328,6 +376,7 @@ fun BremCloudRoot(
             },
             onInviteConsumed = onInviteConsumed
         )
+        if (!googleCallback.isNullOrBlank()) onGoogleCallbackConsumed()
     }
 }
 

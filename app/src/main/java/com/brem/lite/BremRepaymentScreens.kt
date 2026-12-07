@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.brem.lite.data.cloud.BremCloudClient
+import com.brem.lite.data.local.LoanInterestCalculator
+import com.brem.lite.data.local.LoanTermUnit
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,6 +53,7 @@ fun BremCustomerRepaymentPanel(
     var reference by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
     var history by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var historyLoanId by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
@@ -60,11 +63,24 @@ fun BremCustomerRepaymentPanel(
         }
     }
     LaunchedEffect(selectedLoan) {
-        if (selectedLoan.isNotBlank()) {
-            runCatching { client.repaymentHistoryForLoan(selectedLoan).toObjectList() }
-                .onSuccess { history = it }
-                .onFailure { onMessage(it.message ?: "Imeshindikana kupakia historia ya malipo.") }
-        } else history = emptyList()
+        val loanId = selectedLoan
+        history = emptyList()
+        historyLoanId = loanId
+        if (loanId.isNotBlank()) {
+            runCatching { client.repaymentHistoryForLoan(loanId).toObjectList() }
+                .onSuccess { rows ->
+                    if (selectedLoan == loanId) {
+                        history = rows
+                        historyLoanId = loanId
+                    }
+                }
+                .onFailure {
+                    if (selectedLoan == loanId) {
+                        history = emptyList()
+                        onMessage(it.message ?: "Imeshindikana kupakia historia ya malipo.")
+                    }
+                }
+        }
     }
 
     Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface)) {
@@ -132,8 +148,21 @@ fun BremCustomerRepaymentPanel(
                 ) { Text(if (busy) "Inatuma..." else "Wasilisha ripoti ya malipo") }
             }
             val selectedOffer = accepted.firstOrNull { it.optString("id") == selectedLoan }
-            val totalPayable = selectedOffer?.optJSONObject("terms_snapshot")?.optLong("total_payable_minor") ?: 0L
-            val confirmedPaid = history.filter { it.optString("status") == "CONFIRMED" }
+            val terms = selectedOffer?.optJSONObject("terms_snapshot") ?: JSONObject()
+            val principal = terms.optLong("principal_minor")
+            val calculatedTotal = runCatching {
+                LoanInterestCalculator.calculate(
+                    principal,
+                    terms.optInt("monthly_interest_basis_points"),
+                    terms.optInt("term_value"),
+                    LoanTermUnit.valueOf(terms.optString("term_unit"))
+                ).totalPayable
+            }.getOrDefault(0L)
+            // Older loan snapshots may not contain total_payable_minor.
+            val totalPayable = terms.optLong("total_payable_minor", calculatedTotal)
+            // Never apply rows from a previously selected loan to this loan's balance.
+            val selectedHistory = if (historyLoanId == selectedLoan) history else emptyList()
+            val confirmedPaid = selectedHistory.filter { it.optString("status") == "CONFIRMED" }
                 .sumOf { it.optLong("amount_minor") }
             val remaining = (totalPayable - confirmedPaid).coerceAtLeast(0L)
             if (selectedOffer != null) {
@@ -154,7 +183,14 @@ fun BremCustomerRepaymentPanel(
                         scope.launch {
                             busy = true
                             try {
-                                history = if (selectedLoan.isNotBlank()) client.repaymentHistoryForLoan(selectedLoan).toObjectList() else emptyList()
+                                val loanId = selectedLoan
+                                history = emptyList()
+                                historyLoanId = loanId
+                                val refreshedHistory = if (loanId.isNotBlank()) client.repaymentHistoryForLoan(loanId).toObjectList() else emptyList()
+                                if (selectedLoan == loanId) {
+                                    history = refreshedHistory
+                                    historyLoanId = loanId
+                                }
                                 onRefresh()
                                 onMessage("Taarifa za malipo zimesasishwa.")
                             } catch (error: Exception) {
@@ -164,8 +200,8 @@ fun BremCustomerRepaymentPanel(
                     }
                 ) { Text("Sasisha") }
             }
-            if (history.isEmpty()) Text("Bado hakuna ripoti za malipo.")
-            history.forEach { row ->
+            if (selectedHistory.isEmpty()) Text("Bado hakuna ripoti za malipo.")
+            selectedHistory.forEach { row ->
                 val status = row.optString("status")
                 val statusLabel = when (status) {
                     "PENDING" -> "Inasubiri uthibitisho"

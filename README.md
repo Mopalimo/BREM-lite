@@ -1,6 +1,6 @@
 # BREM Lite
 
-BREM Lite is a native Android loan-management app for lenders and their customers.
+BREM Lite is a native Android recordkeeping tool for service providers and service recipients. It helps both sides manage and track agreements, balances and payment reports; BREM Lite does not issue, fund, move or hold money.
 
 ## Technology
 - Kotlin and Jetpack Compose

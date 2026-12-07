@@ -74,6 +74,8 @@ fun BremCloudGate(
     var busy by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val sw = context.getSharedPreferences("brem_lite_preferences", android.content.Context.MODE_PRIVATE).getString("app_lang", "sw") != "en"
     val gold = androidx.compose.ui.graphics.Color(0xFFC6A45A)
     val white = androidx.compose.ui.graphics.Color.White
 
@@ -113,12 +115,12 @@ fun BremCloudGate(
             contentScale = ContentScale.Fit
         )
         Text("BREM LITE", color = CloudNavy, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
-        Text("Ingia kwenye akaunti yako", color = CloudNavy, fontSize = 18.sp)
+        Text(if (sw) "Ingia kwenye akaunti yako" else "Sign in to your account", color = CloudNavy, fontSize = 18.sp)
         Spacer(Modifier.height(24.dp))
 
         if (!client.isConfigured) {
-            Text("Akaunti za mtandaoni bado hazijaunganishwa.", color = CloudNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("Taarifa zako za ndani zitaendelea kuhifadhiwa kwenye simu. GUNX haitatumika kuhifadhi taarifa za BREM.", color = CloudMuted)
+            Text(if (sw) "Akaunti za mtandaoni bado hazijaunganishwa." else "Online accounts are not connected yet.", color = CloudNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Taarifa zako za ndani zitaendelea kuhifadhiwa kwenye simu. GUNX haitatumika kuhifadhi taarifa za BREM." else "Your local data will continue to be stored on this phone. GUNX is not used to store BREM data.", color = CloudMuted)
             return@Column
         }
 
@@ -131,17 +133,17 @@ fun BremCloudGate(
                 elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
             ) {
                 Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Karibu BREM Lite", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                    Text("Tengeneza password yako binafsi. Usimpe mtu mwingine password hii.", color = CloudMuted)
+                    Text(if (sw) "Karibu BREM Lite" else "Welcome to BREM Lite", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Tengeneza password yako binafsi. Usimpe mtu mwingine password hii." else "Create your personal password. Do not share it with anyone.", color = CloudMuted)
                     OutlinedTextField(
                         value = password, onValueChange = { password = it },
-                        label = { Text("Tengeneza password (angalau herufi 8)") },
+                        label = { Text(if (sw) "Tengeneza password (angalau herufi 8)" else "Create password (at least 8 characters)") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = confirmPassword, onValueChange = { confirmPassword = it },
-                        label = { Text("Rudia password") },
+                        label = { Text(if (sw) "Rudia password" else "Confirm password") },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true, modifier = Modifier.fillMaxWidth()
                     )
@@ -162,7 +164,7 @@ fun BremCloudGate(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = CloudNavy, contentColor = white)
-                    ) { Text(if (busy) "Inafungua akaunti..." else "Fungua Akaunti Yangu", fontWeight = FontWeight.Bold) }
+                    ) { Text(if (busy) { if (sw) "Inafungua akaunti..." else "Creating account..." } else { if (sw) "Fungua Akaunti Yangu" else "Create My Account" }, fontWeight = FontWeight.Bold) }
                 }
             }
         } else {
@@ -178,7 +180,7 @@ fun BremCloudGate(
                     verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
                     Text(
-                        if (createLender) "Sajili akaunti ya mkopeshaji" else "Chagua aina ya akaunti",
+                        if (createLender) { if (sw) "Sajili akaunti ya mkopeshaji" else "Register lender account" } else { if (sw) "Chagua aina ya akaunti" else "Choose account type" },
                         color = CloudNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold
                     )
                     Row(
@@ -197,7 +199,7 @@ fun BremCloudGate(
                                 contentColor = if (role == "LENDER") white else CloudMuted
                             ),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = if (role == "LENDER") 2.dp else 0.dp)
-                        ) { Text(if (role == "LENDER") "✓  Mkopeshaji" else "Mkopeshaji", fontWeight = FontWeight.Bold) }
+                        ) { Text(if (role == "LENDER") { if (sw) "✓  Mkopeshaji" else "✓  Lender" } else { if (sw) "Mkopeshaji" else "Lender" }, fontWeight = FontWeight.Bold) }
                         Button(
                             onClick = { role = "CUSTOMER"; createLender = false; message = "" },
                             modifier = Modifier.weight(1f).height(46.dp),
@@ -207,13 +209,13 @@ fun BremCloudGate(
                                 contentColor = if (role == "CUSTOMER") white else CloudMuted
                             ),
                             elevation = ButtonDefaults.buttonElevation(defaultElevation = if (role == "CUSTOMER") 2.dp else 0.dp)
-                        ) { Text(if (role == "CUSTOMER") "✓  Mteja" else "Mteja", fontWeight = FontWeight.Bold) }
+                        ) { Text(if (role == "CUSTOMER") { if (sw) "✓  Mteja" else "✓  Customer" } else { if (sw) "Mteja" else "Customer" }, fontWeight = FontWeight.Bold) }
                     }
 
                     if (role == "LENDER" && createLender) {
                         OutlinedTextField(
                             fullName, { fullName = it },
-                            label = { Text("Jina kamili") },
+                            label = { Text(if (sw) "Jina kamili" else "Full name") },
                             singleLine = true, modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -228,7 +230,7 @@ fun BremCloudGate(
                     } else {
                         OutlinedTextField(
                             value = customerCode, onValueChange = { customerCode = it.uppercase() },
-                            label = { Text("Customer ID ya BREM") },
+                            label = { Text(if (sw) "Customer ID ya BREM" else "BREM Customer ID") },
                             singleLine = true, modifier = Modifier.fillMaxWidth(),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
                         )
@@ -275,7 +277,7 @@ fun BremCloudGate(
                         shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
                     ) {
                         Text(
-                            if (busy) "Tafadhali subiri..." else if (role == "LENDER" && createLender) "Fungua Akaunti" else "Ingia",
+                            if (busy) { if (sw) "Tafadhali subiri..." else "Please wait..." } else if (role == "LENDER" && createLender) { if (sw) "Fungua Akaunti" else "Create Account" } else { if (sw) "Ingia" else "Sign In" },
                             fontWeight = FontWeight.Bold, fontSize = 17.sp
                         )
                     }
@@ -285,7 +287,7 @@ fun BremCloudGate(
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth().height(48.dp),
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
-                        ) { Text("G  Endelea kwa Google / Gmail", fontWeight = FontWeight.SemiBold) }
+                        ) { Text(if (sw) "G  Endelea kwa Google / Gmail" else "G  Continue with Google / Gmail", fontWeight = FontWeight.SemiBold) }
                     }
                     if (role == "LENDER") {
                         OutlinedButton(
@@ -295,7 +297,7 @@ fun BremCloudGate(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = CloudGreen)
                         ) {
                             Text(
-                                if (createLender) "Nina akaunti tayari — Ingia" else "Sina akaunti — Jisajili",
+                                if (createLender) { if (sw) "Nina akaunti tayari — Ingia" else "I already have an account — Sign in" } else { if (sw) "Sina akaunti — Jisajili" else "I do not have an account — Register" },
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -305,7 +307,7 @@ fun BremCloudGate(
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = CloudNavy)
                         ) {
-                            Text("Endelea bila mtandao (tumia taarifa za simu hii)", fontWeight = FontWeight.SemiBold)
+                            Text(if (sw) "Endelea bila mtandao (tumia taarifa za simu hii)" else "Continue offline (use data on this phone)", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }

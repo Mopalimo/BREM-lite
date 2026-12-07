@@ -1,6 +1,7 @@
 package com.brem.lite
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.graphics.Brush
@@ -59,8 +60,8 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 
-private val CloudGreen = androidx.compose.ui.graphics.Color(0xFF159B70)
-private val CloudNavy = androidx.compose.ui.graphics.Color(0xFF10243A)
+private val CloudGreen = androidx.compose.ui.graphics.Color(0xFF0E8A50)
+private val CloudNavy = androidx.compose.ui.graphics.Color(0xFF0A2558)
 private val CloudMuted = androidx.compose.ui.graphics.Color(0xFF687789)
 
 @Composable
@@ -184,6 +185,36 @@ fun BremCloudGate(
         if (message.isNotBlank()) { Spacer(Modifier.height(12.dp)); Text(message, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
         Spacer(Modifier.height(14.dp))
         Text("BREM Lite v1.0", color = CloudMuted, fontSize = 12.sp)
+        Spacer(Modifier.height(4.dp))
+        Canvas(Modifier.fillMaxWidth().height(76.dp)) {
+            val w = size.width
+            val h = size.height
+            val goldWave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, h * 0.12f)
+                cubicTo(w * 0.20f, h * 0.48f, w * 0.36f, h * 0.88f, w * 0.52f, h * 0.82f)
+                lineTo(w * 0.52f, h * 0.91f)
+                cubicTo(w * 0.34f, h * 0.98f, w * 0.16f, h * 0.56f, 0f, h * 0.22f)
+                close()
+            }
+            val greenWave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(w * 0.50f, h * 0.82f)
+                cubicTo(w * 0.70f, h * 0.88f, w * 0.84f, h * 0.40f, w, h * 0.10f)
+                lineTo(w, h * 0.25f)
+                cubicTo(w * 0.84f, h * 0.53f, w * 0.69f, h * 0.98f, w * 0.50f, h * 0.91f)
+                close()
+            }
+            val navyWave = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, h * 0.22f)
+                cubicTo(w * 0.20f, h * 0.58f, w * 0.36f, h * 0.96f, w * 0.52f, h * 0.91f)
+                cubicTo(w * 0.72f, h * 0.98f, w * 0.85f, h * 0.53f, w, h * 0.25f)
+                lineTo(w, h)
+                lineTo(0f, h)
+                close()
+            }
+            drawPath(goldWave, color = androidx.compose.ui.graphics.Color(0xFFC99A2E))
+            drawPath(greenWave, color = CloudGreen)
+            drawPath(navyWave, color = CloudNavy)
+        }
     }
 }
 

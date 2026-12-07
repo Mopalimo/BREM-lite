@@ -143,9 +143,9 @@ fun BremLiteStartScreen(
     var previewNotice by rememberSaveable { mutableStateOf("") }
     val sw = language == "sw"
 
-    Column(Modifier.fillMaxSize().background(Canvas)) {
+    Column(Modifier.fillMaxSize().background(Color(0xFF070F25))) {
         Row(
-            Modifier.fillMaxWidth().background(CardSurface).padding(horizontal = 20.dp, vertical = 16.dp),
+            Modifier.fillMaxWidth().background(Color(0xFF070F25)).padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -160,8 +160,8 @@ fun BremLiteStartScreen(
                     contentScale = ContentScale.Fit
                 )
                 Column {
-                    Text("BREM LITE", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(if (sw) "Usimamizi wa mikopo" else "Loan management", color = Muted, fontSize = 12.sp)
+                    Text("BREM LITE", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (sw) "Usimamizi wa mikopo" else "Loan management", color = Color(0xFFA8B5D0), fontSize = 12.sp)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -170,7 +170,7 @@ fun BremLiteStartScreen(
                     context.getSharedPreferences("brem_lite_preferences", android.content.Context.MODE_PRIVATE)
                         .edit().putString("app_lang", language).apply()
                 }) {
-                    Text(if (sw) "EN" else "SW", color = Emerald, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "EN" else "SW", color = Color(0xFFD4AF37), fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = onToggleDarkMode) {
                     Text(
@@ -182,8 +182,8 @@ fun BremLiteStartScreen(
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
-            Text(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(if (sw) "Simamia wateja, mikopo na marejesho." else "Manage customers, loans and repayments.", color = Muted, fontSize = 14.sp)
+            Text(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Simamia wateja, mikopo na marejesho." else "Manage customers, loans and repayments.", color = Color(0xFFA8B5D0), fontSize = 14.sp)
             Spacer(Modifier.height(16.dp))
             LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
             Spacer(Modifier.height(14.dp))

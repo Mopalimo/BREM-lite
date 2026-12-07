@@ -127,7 +127,8 @@ fun BremLiteStartScreen(
     cloudClient: BremCloudClient? = null,
     onSignOut: (() -> Unit)? = null
 ) {
-    var language by rememberSaveable { mutableStateOf("sw") }
+    val context = LocalContext.current
+    var language by rememberSaveable { mutableStateOf(context.getSharedPreferences("brem_lite_preferences", android.content.Context.MODE_PRIVATE).getString("app_lang", "sw") ?: "sw") }
     var lenderPage by rememberSaveable { mutableStateOf(LenderPage.HOME.name) }
     var customerPage by rememberSaveable { mutableStateOf(CustomerPage.HOME.name) }
     var customerName by rememberSaveable { mutableStateOf("") }
@@ -156,7 +157,11 @@ fun BremLiteStartScreen(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { language = if (sw) "en" else "sw" }) {
+                TextButton(onClick = {
+                    language = if (sw) "en" else "sw"
+                    context.getSharedPreferences("brem_lite_preferences", android.content.Context.MODE_PRIVATE)
+                        .edit().putString("app_lang", language).apply()
+                }) {
                     Text(if (sw) "EN" else "SW", color = Emerald, fontWeight = FontWeight.Bold)
                 }
                 TextButton(onClick = onToggleDarkMode) {

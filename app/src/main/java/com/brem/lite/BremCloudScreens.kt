@@ -59,7 +59,8 @@ fun BremCloudGate(
     onInviteConsumed: () -> Unit,
     onContinueOffline: () -> Unit,
     onGoogleSignIn: () -> Unit,
-    googleCallback: String? = null
+    googleCallback: String? = null,
+    onGoogleCallbackConsumed: () -> Unit
 ) {
     var role by rememberSaveable { mutableStateOf("LENDER") }
     var createLender by rememberSaveable { mutableStateOf(false) }
@@ -87,7 +88,10 @@ fun BremCloudGate(
                 onAuthenticated(session, actualRole)
             } catch (error: Exception) {
                 message = error.message ?: "Google sign-in haikufanikiwa."
-            } finally { busy = false }
+            } finally {
+                busy = false
+                onGoogleCallbackConsumed()
+            }
         }
     }
 
@@ -360,6 +364,7 @@ fun BremCloudRoot(
             onContinueOffline = { offlineMode = true },
             onGoogleSignIn = onGoogleSignIn,
             googleCallback = googleCallback,
+            onGoogleCallbackConsumed = onGoogleCallbackConsumed,
             onAuthenticated = { signedIn, signedInRole ->
                 session = signedIn
                 role = signedInRole
@@ -376,7 +381,6 @@ fun BremCloudRoot(
             },
             onInviteConsumed = onInviteConsumed
         )
-        if (!googleCallback.isNullOrBlank()) onGoogleCallbackConsumed()
     }
 }
 

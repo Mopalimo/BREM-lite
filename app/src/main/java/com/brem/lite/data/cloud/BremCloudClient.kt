@@ -1,6 +1,7 @@
 package com.brem.lite.data.cloud
 
 import android.content.Context
+import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -44,6 +45,32 @@ class BremCloudClient(context: Context) {
 
     val isConfigured: Boolean
         get() = baseUrl.startsWith("https://") && publishableKey.isNotBlank()
+
+    fun googleOAuthUrl(): String {
+        requireConfigured()
+        val redirect = java.net.URLEncoder.encode("brem-lite://auth/callback", "UTF-8")
+        return "$baseUrl/auth/v1/authorize?provider=google&redirect_to=$redirect"
+    }
+
+    suspend fun completeGoogleOAuthCallback(callbackUrl: String): BremCloudSession {
+        requireConfigured()
+        val uri = Uri.parse(callbackUrl)
+        if (uri.scheme != "brem-lite" || uri.host != "auth" || uri.path != "/callback") {
+            throw BremCloudException("Google login callback si sahihi.")
+        }
+        val values = uri.fragment.orEmpty().split("&").mapNotNull { part ->
+            val pair = part.split("=", limit = 2)
+            if (pair.size == 2) Uri.decode(pair[0]) to Uri.decode(pair[1]) else null
+        }.toMap()
+        val access = values["access_token"].orEmpty()
+        val refresh = values["refresh_token"].orEmpty()
+        if (access.isBlank() || refresh.isBlank()) {
+            throw BremCloudException(values["error_description"] ?: values["error"] ?: "Google login haikukamilika.")
+        }
+        val user = request("GET", "/auth/v1/user", accessToken = access)
+        return saveSession(JSONObject().put("access_token", access).put("refresh_token", refresh)
+            .put("expires_in", values["expires_in"]?.toLongOrNull() ?: 3600L).put("user", user))
+    }
 
     suspend fun registerLender(email: String, password: String, fullName: String): JSONObject {
         requireConfigured()

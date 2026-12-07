@@ -72,6 +72,8 @@ fun BremCloudGate(
     var busy by remember { mutableStateOf(false) }
     var message by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val gold = androidx.compose.ui.graphics.Color(0xFFC6A45A)
+    val white = androidx.compose.ui.graphics.Color.White
 
     LaunchedEffect(googleCallback) {
         if (!googleCallback.isNullOrBlank()) {
@@ -96,137 +98,221 @@ fun BremCloudGate(
     }
 
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
+        Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 22.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Image(painter = painterResource(id = R.drawable.brem_logo), contentDescription = "BREM Lite logo",
-            modifier = Modifier.fillMaxWidth().height(170.dp).padding(horizontal = 12.dp), contentScale = ContentScale.Fit)
-        Text("BREM LITE", color = CloudNavy, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
-        Text("Mikopo yako. Ufuatiliaji rahisi.", color = CloudMuted, fontSize = 13.sp)
-        Spacer(Modifier.height(18.dp))
+        Image(
+            painter = painterResource(id = R.drawable.brem_logo),
+            contentDescription = "BREM Lite logo",
+            modifier = Modifier.fillMaxWidth().height(218.dp).padding(horizontal = 10.dp),
+            contentScale = ContentScale.Fit
+        )
+        Text("BREM LITE", color = CloudNavy, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Ingia kwenye akaunti yako", color = CloudNavy, fontSize = 18.sp)
+        Spacer(Modifier.height(24.dp))
+
         if (!client.isConfigured) {
             Text("Akaunti za mtandaoni bado hazijaunganishwa.", color = CloudNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Text("BREM inahitaji project yake tofauti ya cloud. Hakuna taarifa za mteja zitakazotumwa kwenye GUNX SMART BUSINESS.", color = CloudMuted)
+            Text("Taarifa zako za ndani zitaendelea kuhifadhiwa kwenye simu. GUNX haitatumika kuhifadhi taarifa za BREM.", color = CloudMuted)
             return@Column
         }
 
         if (!inviteToken.isNullOrBlank()) {
-            Text("Karibu BREM Lite", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("Tengeneza password yako binafsi. Usimpe mtu mwingine password hii.", color = CloudMuted)
-            Spacer(Modifier.height(14.dp))
-            OutlinedTextField(
-                value = password, onValueChange = { password = it },
-                label = { Text("Tengeneza password (angalau herufi 8)") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(10.dp))
-            OutlinedTextField(
-                value = confirmPassword, onValueChange = { confirmPassword = it },
-                label = { Text("Rudia password") },
-                visualTransformation = PasswordVisualTransformation(),
-                singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(16.dp))
-            Button(
-                enabled = !busy && password.length >= 8 && password == confirmPassword,
+            Card(
                 modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    busy = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            val (_, session) = client.activateCustomerInvite(inviteToken, password)
-                            onInviteConsumed()
-                            onAuthenticated(session, "customer")
-                        } catch (error: Exception) {
-                            message = error.message ?: "Imeshindikana kufungua akaunti."
-                        } finally { busy = false }
-                    }
-                }
-            ) { Text(if (busy) "Inafungua akaunti..." else "Fungua Akaunti Yangu") }
-        } else {
-            Card(modifier = Modifier.fillMaxWidth(),
                 shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
-                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+                border = androidx.compose.foundation.BorderStroke(1.5.dp, CloudGreen),
+                colors = CardDefaults.cardColors(containerColor = white),
+                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
             ) {
-                Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Ingia kwenye akaunti yako", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("Chagua aina ya akaunti kisha ingia kwa taarifa zako.", color = CloudMuted, fontSize = 13.sp)
-            if (role == "LENDER") {
-                OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth().height(50.dp)) {
-                    Text("G   Endelea kwa Google / Gmail", fontWeight = FontWeight.Bold)
-                }
-                Text("Au ingia kwa email na password", color = CloudMuted, fontSize = 12.sp)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { role = "LENDER"; message = "" }, modifier = Modifier.weight(1f)) {
-                    Text(if (role == "LENDER") "✓ Mkopeshaji" else "Mkopeshaji")
-                }
-                OutlinedButton(onClick = { role = "CUSTOMER"; createLender = false; message = "" }, modifier = Modifier.weight(1f)) {
-                    Text(if (role == "CUSTOMER") "✓ Mteja" else "Mteja")
-                }
-            }
-            if (role == "LENDER" && createLender) {
-                OutlinedTextField(fullName, { fullName = it }, label = { Text("Jina kamili") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            if (role == "LENDER") {
-                OutlinedTextField(email, { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            } else {
-                OutlinedTextField(customerCode, { customerCode = it.uppercase() }, label = { Text("Customer ID ya BREM") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-            }
-            OutlinedTextField(
-                password, { password = it },
-                label = { Text("Password") }, visualTransformation = PasswordVisualTransformation(),
-                singleLine = true, modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(14.dp))
-            Button(
-                enabled = !busy && password.length >= 8 &&
-                    (if (role == "LENDER") email.contains("@") else customerCode.matches(Regex("BRM-[A-F0-9]{8}"))),
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    busy = true
-                    message = ""
-                    scope.launch {
-                        try {
-                            val session = if (role == "LENDER") {
-                                if (createLender) {
-                                    client.registerLender(email, password, fullName)
-                                    client.refreshSessionIfNeeded()
-                                        ?: client.signInLender(email, password)
-                                } else client.signInLender(email, password)
-                            } else client.signInCustomer(customerCode, password)
-                            val user = client.currentUser()
-                            val appMeta = user.optJSONObject("app_metadata") ?: JSONObject()
-                            val actualRole = appMeta.optString("brem_role").ifBlank { "lender" }
-                            if (actualRole != role.lowercase()) {
-                                client.signOut()
-                                throw BremCloudException("Aina ya akaunti haifanani na chaguo lako. Chagua Mkopeshaji au Mteja sahihi.")
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Karibu BREM Lite", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text("Tengeneza password yako binafsi. Usimpe mtu mwingine password hii.", color = CloudMuted)
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it },
+                        label = { Text("Tengeneza password (angalau herufi 8)") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = confirmPassword, onValueChange = { confirmPassword = it },
+                        label = { Text("Rudia password") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        enabled = !busy && password.length >= 8 && password == confirmPassword,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch {
+                                try {
+                                    val (_, session) = client.activateCustomerInvite(inviteToken, password)
+                                    onInviteConsumed()
+                                    onAuthenticated(session, "customer")
+                                } catch (error: Exception) {
+                                    message = error.message ?: "Imeshindikana kufungua akaunti."
+                                } finally { busy = false }
                             }
-                            onAuthenticated(session, actualRole)
-                        } catch (error: Exception) {
-                            message = error.message ?: "Imeshindikana kuingia."
-                        } finally { busy = false }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = CloudNavy, contentColor = white)
+                    ) { Text(if (busy) "Inafungua akaunti..." else "Fungua Akaunti Yangu", fontWeight = FontWeight.Bold) }
+                }
+            }
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                border = androidx.compose.foundation.BorderStroke(2.dp, gold),
+                colors = CardDefaults.cardColors(containerColor = white),
+                elevation = CardDefaults.cardElevation(defaultElevation = 7.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    Text(
+                        if (createLender) "Sajili akaunti ya mkopeshaji" else "Chagua aina ya akaunti",
+                        color = CloudNavy, fontSize = 20.sp, fontWeight = FontWeight.Bold
+                    )
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .padding(2.dp)
+                            .background(androidx.compose.ui.graphics.Color(0xFFE9EAED), androidx.compose.foundation.shape.RoundedCornerShape(28.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Button(
+                            onClick = { role = "LENDER"; createLender = false; message = "" },
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (role == "LENDER") CloudGreen else androidx.compose.ui.graphics.Color.Transparent,
+                                contentColor = if (role == "LENDER") white else CloudMuted
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = if (role == "LENDER") 2.dp else 0.dp)
+                        ) { Text(if (role == "LENDER") "✓  Mkopeshaji" else "Mkopeshaji", fontWeight = FontWeight.Bold) }
+                        Button(
+                            onClick = { role = "CUSTOMER"; createLender = false; message = "" },
+                            modifier = Modifier.weight(1f).height(46.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (role == "CUSTOMER") CloudGreen else androidx.compose.ui.graphics.Color.Transparent,
+                                contentColor = if (role == "CUSTOMER") white else CloudMuted
+                            ),
+                            elevation = ButtonDefaults.buttonElevation(defaultElevation = if (role == "CUSTOMER") 2.dp else 0.dp)
+                        ) { Text(if (role == "CUSTOMER") "✓  Mteja" else "Mteja", fontWeight = FontWeight.Bold) }
+                    }
+
+                    if (role == "LENDER" && createLender) {
+                        OutlinedTextField(
+                            fullName, { fullName = it },
+                            label = { Text("Jina kamili") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (role == "LENDER") {
+                        OutlinedTextField(
+                            value = email, onValueChange = { email = it },
+                            label = { Text("Email") },
+                            leadingIcon = { Text("✉", color = CloudNavy, fontSize = 19.sp) },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+                        )
+                    } else {
+                        OutlinedTextField(
+                            value = customerCode, onValueChange = { customerCode = it.uppercase() },
+                            label = { Text("Customer ID ya BREM") },
+                            singleLine = true, modifier = Modifier.fillMaxWidth(),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it },
+                        label = { Text("Password") },
+                        leadingIcon = { Text("▣", color = gold, fontSize = 19.sp) },
+                        visualTransformation = PasswordVisualTransformation(),
+                        singleLine = true, modifier = Modifier.fillMaxWidth(),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+                    )
+                    Button(
+                        enabled = !busy && password.length >= 8 &&
+                            (if (role == "LENDER") email.contains("@") && (!createLender || fullName.trim().length >= 2)
+                             else customerCode.matches(Regex("BRM-[A-F0-9]{8}"))),
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        onClick = {
+                            busy = true
+                            message = ""
+                            scope.launch {
+                                try {
+                                    val session = if (role == "LENDER") {
+                                        if (createLender) {
+                                            client.registerLender(email, password, fullName)
+                                            client.refreshSessionIfNeeded() ?: client.signInLender(email, password)
+                                        } else client.signInLender(email, password)
+                                    } else client.signInCustomer(customerCode, password)
+                                    val user = client.currentUser()
+                                    val appMeta = user.optJSONObject("app_metadata") ?: JSONObject()
+                                    val actualRole = appMeta.optString("brem_role").ifBlank { "lender" }
+                                    if (actualRole != role.lowercase()) {
+                                        client.signOut()
+                                        throw BremCloudException("Aina ya akaunti haifanani na chaguo lako. Chagua Mkopeshaji au Mteja sahihi.")
+                                    }
+                                    onAuthenticated(session, actualRole)
+                                } catch (error: Exception) {
+                                    message = error.message ?: "Imeshindikana kuingia."
+                                } finally { busy = false }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = CloudNavy, contentColor = white),
+                        border = androidx.compose.foundation.BorderStroke(2.dp, gold),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+                    ) {
+                        Text(
+                            if (busy) "Tafadhali subiri..." else if (role == "LENDER" && createLender) "Fungua Akaunti" else "Ingia",
+                            fontWeight = FontWeight.Bold, fontSize = 17.sp
+                        )
+                    }
+                    if (role == "LENDER" && !createLender) {
+                        OutlinedButton(
+                            onClick = onGoogleSignIn,
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp)
+                        ) { Text("G  Endelea kwa Google / Gmail", fontWeight = FontWeight.SemiBold) }
+                    }
+                    if (role == "LENDER") {
+                        OutlinedButton(
+                            onClick = { createLender = !createLender; message = "" },
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CloudGreen)
+                        ) {
+                            Text(
+                                if (createLender) "Nina akaunti tayari — Ingia" else "Sina akaunti — Jisajili",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onContinueOffline,
+                            modifier = Modifier.fillMaxWidth().height(52.dp),
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(13.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = CloudNavy)
+                        ) {
+                            Text("Endelea bila mtandao (tumia taarifa za simu hii)", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
-            ) { Text(if (busy) "Tafadhali subiri..." else if (role == "LENDER" && createLender) "Fungua Akaunti ya Mkopeshaji" else "Ingia") }
-            if (role == "LENDER") {
-                OutlinedButton(
-                    onClick = { createLender = !createLender; message = "" },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text(if (createLender) "Nina akaunti tayari — Ingia" else "Sina akaunti — Jisajili") }
             }
-            if (role == "LENDER") {
-                OutlinedButton(
-                    onClick = onContinueOffline,
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Endelea bila mtandao (tumia taarifa za simu hii)") }
-            }
-                }
-            }
+        }
+
+        if (busy && googleCallback != null) {
+            Spacer(Modifier.height(10.dp))
+            CircularProgressIndicator(color = CloudGreen)
         }
         if (message.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
@@ -234,7 +320,6 @@ fun BremCloudGate(
         }
     }
 }
-
 
 @Composable
 fun BremCloudRoot(

@@ -240,14 +240,13 @@ private fun LenderHome(
     val acceptedLoans = loans.filter { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
     val activeLoans = acceptedLoans.size
     val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
-    val totalPrincipal = acceptedLoans.sumOf { it.principalMinor }
-    val totalRepayments = acceptedLoans.sumOf { loan -> database.repaymentDao().confirmedTotal(loan.id) }
+    val totalRepayments = acceptedLoans.sumOf { loan -> confirmedTotals[loan.id] ?: 0L }
     val outstanding = acceptedLoans.sumOf { loan ->
         val total = runCatching {
             LoanInterestCalculator.calculate(loan.principalMinor, loan.monthlyInterestBasisPoints,
                 loan.termValue, LoanTermUnit.valueOf(loan.termUnit)).totalPayable
         }.getOrDefault(loan.principalMinor)
-        (total - database.repaymentDao().confirmedTotal(loan.id)).coerceAtLeast(0L)
+        (total - (confirmedTotals[loan.id] ?: 0L)).coerceAtLeast(0L)
     }
     val interestTotal = acceptedLoans.sumOf { loan ->
         runCatching {
@@ -260,10 +259,12 @@ private fun LenderHome(
     val muted = Color(0xFFA8B5D0)
     val green = Color(0xFF12C46A)
     val gold = Color(0xFFD4AF37)
-    fun money(value: Long) = "TSh " + "%,d".format(value / 100L)
+    fun money(value: Long) = "TSh " + "%,d".format(value)
 
     LaunchedEffect(loans, customers, pendingPayments) {
+        val latestTotals = mutableMapOf<Long, Long>()
         for (loan in loans) {
+            latestTotals[loan.id] = database.repaymentDao().confirmedTotal(loan.id)
             val dueAt = loan.dueAt ?: continue
             val customer = customers.firstOrNull { it.id == loan.customerId } ?: continue
             if (loan.acceptanceStatus != "ACCEPTED" || loan.isClosed) {
@@ -282,6 +283,7 @@ private fun LenderHome(
                     customer.customerCode.ifBlank { customer.id.toString() }, dueAt)
             }
         }
+        confirmedTotals = latestTotals
     }
 
     LaunchedEffect(cloudClient) {
@@ -318,27 +320,24 @@ private fun LenderHome(
         }
 
         Text(if (sw) "Muhtasari" else "Overview", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        androidx.compose.foundation.layout.FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val kpis = listOf(
                 Triple(if (sw) "Madeni yaliyobaki" else "Outstanding debt", money(outstanding), "▣"),
                 Triple(if (sw) "Marejesho" else "Repayments", money(totalRepayments), "↙"),
                 Triple(if (sw) "Riba ya mikopo" else "Loan interest", money(interestTotal), "↗"),
                 Triple(if (sw) "Wateja" else "Customers", customers.size.toString(), "♙")
             )
-            kpis.forEach { item ->
-                Card(
-                    Modifier.weight(1f).widthIn(min = 135.dp),
-                    shape = RoundedCornerShape(17.dp),
-                    colors = CardDefaults.cardColors(containerColor = panel)
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(item.third, color = green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(item.first, color = muted, fontSize = 11.sp)
-                        Text(item.second, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            kpis.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { item ->
+                        Card(Modifier.weight(1f), shape = RoundedCornerShape(17.dp),
+                            colors = CardDefaults.cardColors(containerColor = panel)) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text(item.third, color = green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                                Text(item.first, color = muted, fontSize = 11.sp)
+                                Text(item.second, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

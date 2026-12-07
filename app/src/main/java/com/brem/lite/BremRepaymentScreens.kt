@@ -352,7 +352,14 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
         val selectedHistory = history
         val confirmedPaid = selectedHistory.filter { it.optString("status") == "CONFIRMED" }.sumOf { it.optLong("amount_minor") }
         val selectedOffer = accepted.firstOrNull { it.optString("id") == selectedLoan }
-        val totalPayable = selectedOffer?.optJSONObject("terms_snapshot")?.optLong("total_payable_minor") ?: 0L
+        val selectedTerms = selectedOffer?.optJSONObject("terms_snapshot") ?: JSONObject()
+        val principal = selectedTerms.optLong("principal_minor", 0L)
+        val calculatedTotal = runCatching {
+            LoanInterestCalculator.calculate(principal, selectedTerms.optInt("monthly_interest_basis_points"),
+                selectedTerms.optInt("term_value"), LoanTermUnit.valueOf(selectedTerms.optString("term_unit"))).totalPayable
+        }.getOrDefault(principal)
+        val storedTotal = selectedTerms.optLong("total_payable_minor", 0L)
+        val totalPayable = storedTotal.takeIf { it > 0L } ?: calculatedTotal
         Text("Salio la cloud: TZS ${"%,d".format((totalPayable - confirmedPaid).coerceAtLeast(0L))}", fontWeight = FontWeight.Bold)
         OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Kiasi kilichopokelewa (TZS)") }, modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {

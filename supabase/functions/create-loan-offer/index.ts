@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
+import { calculateDueDate, calculateLoanAmounts } from "../_shared/loan_terms.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -11,41 +12,6 @@ const sha256 = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
-function dueDate(start: Date, value: number, unit: string): Date {
-  const date = new Date(start);
-  if (unit === "DAYS") date.setDate(date.getDate() + value);
-  else if (unit === "WEEKS") date.setDate(date.getDate() + value * 7);
-  else if (unit === "MONTHS") date.setMonth(date.getMonth() + value);
-  else if (unit === "YEARS") date.setFullYear(date.getFullYear() + value);
-  else throw new Error("Invalid loan duration unit.");
-  return date;
-}
-function calculateLoanAmounts(principal: number, monthlyBps: number, term: number, unit: string) {
-  let durationNumerator: bigint;
-  let durationDenominator: bigint;
-  if (unit === "DAYS") {
-    durationNumerator = BigInt(term);
-    durationDenominator = 30n;
-  } else if (unit === "WEEKS") {
-    durationNumerator = BigInt(term) * 7n;
-    durationDenominator = 30n;
-  } else if (unit === "MONTHS") {
-    durationNumerator = BigInt(term);
-    durationDenominator = 1n;
-  } else if (unit === "YEARS") {
-    durationNumerator = BigInt(term) * 12n;
-    durationDenominator = 1n;
-  } else {
-    throw new Error("Invalid loan duration unit.");
-  }
-  const numerator = BigInt(principal) * BigInt(monthlyBps) * durationNumerator;
-  const denominator = 10000n * durationDenominator;
-  const interest = (numerator + denominator / 2n) / denominator;
-  const total = BigInt(principal) + interest;
-  if (total > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error("Loan total is too large.");
-  return { interest_minor: Number(interest), total_payable_minor: Number(total) };
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
@@ -83,7 +49,7 @@ Deno.serve(async (req) => {
   if (!customer) return json(404, { error: "Customer not found in this lender account." });
 
   const issuedAt = new Date();
-  const dueAt = dueDate(issuedAt, term, unit);
+  const dueAt = calculateDueDate(issuedAt, term, unit);
   const amounts = calculateLoanAmounts(principal, interest, term, unit);
   const snapshot = {
     customer_code: customer.customer_code,

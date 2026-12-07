@@ -486,6 +486,7 @@ fun BremCustomerCloudHome(
     var reviewedChecks by remember { mutableStateOf(setOf<String>()) }
     var receivedChecks by remember { mutableStateOf(setOf<String>()) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     suspend fun refresh() {
         busy = true

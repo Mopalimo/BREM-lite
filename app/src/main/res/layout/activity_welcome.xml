@@ -15,7 +15,7 @@
         android:paddingBottom="22dp">
         <ImageView
             android:layout_width="180dp"
-            android:layout_height="150dp"
+            android:layout_height="180dp"
             android:contentDescription="@string/welcome_logo_description"
             android:src="@drawable/brem_logo"
             android:scaleType="fitCenter" />

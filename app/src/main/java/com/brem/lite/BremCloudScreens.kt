@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.brem.lite.data.cloud.BremCloudClient
 import com.brem.lite.data.cloud.BremCloudException
 import com.brem.lite.data.cloud.BremCloudSession
+import com.brem.lite.notifications.LoanReminderScheduler
 import com.brem.lite.data.local.BremDatabase
 import com.brem.lite.data.local.LoanInterestCalculator
 import com.brem.lite.data.local.LoanTermUnit
@@ -492,7 +493,41 @@ fun BremCustomerCloudHome(
             val account = client.customerAccount()
             profile = account
             val rows: JSONArray = client.customerLoanOffers(account.optString("id"))
-            offers = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            val loadedOffers = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            offers = loadedOffers
+            val customerName = account.optString("full_name", "Mteja")
+            val customerCode = account.optString("customer_code", "")
+            for (offer in loadedOffers) {
+                val loanId = offer.optString("id")
+                val terms = offer.optJSONObject("terms_snapshot") ?: JSONObject()
+                val dueAt = runCatching {
+                    java.time.Instant.parse(terms.optString("due_at")).toEpochMilli()
+                }.getOrDefault(0L)
+                if (loanId.isBlank() || dueAt <= 0L) continue
+                if (offer.optString("status") != "ACCEPTED") {
+                    LoanReminderScheduler.cancel(context, "customer", loanId, dueAt)
+                    continue
+                }
+                val totalPayable = terms.optLong("total_payable_minor", 0L)
+                val reports = client.customerLoanRepaymentReports(loanId)
+                var confirmedTotal = 0L
+                for (index in 0 until reports.length()) {
+                    val report = reports.optJSONObject(index) ?: continue
+                    if (report.optString("status") == "CONFIRMED") {
+                        confirmedTotal += report.optLong("amount_minor", 0L)
+                    }
+                }
+                if (totalPayable <= 0L || confirmedTotal >= totalPayable) {
+                    LoanReminderScheduler.cancel(context, "customer", loanId, dueAt)
+                } else {
+                    LoanReminderScheduler.schedule(
+                        context, "customer", loanId,
+                        terms.optString("customer_name").ifBlank { customerName },
+                        terms.optString("customer_code").ifBlank { customerCode },
+                        dueAt
+                    )
+                }
+            }
         } catch (error: Exception) {
             message = error.message ?: "Imeshindikana kupakia taarifa."
         } finally { busy = false }

@@ -188,7 +188,7 @@ fun BremLiteStartScreen(
             LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
             Spacer(Modifier.height(14.dp))
             when (LenderPage.valueOf(lenderPage)) {
-                LenderPage.HOME -> LenderHome(sw, database, cloudClient)
+                LenderPage.HOME -> LenderHome(sw, database, cloudClient) { page -> lenderPage = page; previewNotice = "" }
                 LenderPage.NEW_LOAN -> NewLoanPreview(sw, database, cloudClient) { previewNotice = it }
                 LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
                 LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
@@ -226,13 +226,41 @@ private fun CustomerNavigation(sw: Boolean, selected: String, onSelect: (String)
 }
 
 @Composable
-private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase, cloudClient: BremCloudClient?) {
+private fun LenderHome(
+    sw: Boolean,
+    database: com.brem.lite.data.local.BremDatabase,
+    cloudClient: BremCloudClient?,
+    onNavigate: (String) -> Unit
+) {
     val context = LocalContext.current
     val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
-    val activeLoans = loans.count { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
+    var showCustomerForm by rememberSaveable { mutableStateOf(false) }
+    val acceptedLoans = loans.filter { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
+    val activeLoans = acceptedLoans.size
     val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
+    val totalPrincipal = acceptedLoans.sumOf { it.principalMinor }
+    val totalRepayments = acceptedLoans.sumOf { loan -> database.repaymentDao().confirmedTotal(loan.id) }
+    val outstanding = acceptedLoans.sumOf { loan ->
+        val total = runCatching {
+            LoanInterestCalculator.calculate(loan.principalMinor, loan.monthlyInterestBasisPoints,
+                loan.termValue, LoanTermUnit.valueOf(loan.termUnit)).totalPayable
+        }.getOrDefault(loan.principalMinor)
+        (total - database.repaymentDao().confirmedTotal(loan.id)).coerceAtLeast(0L)
+    }
+    val interestTotal = acceptedLoans.sumOf { loan ->
+        runCatching {
+            (LoanInterestCalculator.calculate(loan.principalMinor, loan.monthlyInterestBasisPoints,
+                loan.termValue, LoanTermUnit.valueOf(loan.termUnit)).totalPayable - loan.principalMinor).coerceAtLeast(0L)
+        }.getOrDefault(0L)
+    }
+    val dark = Color(0xFF070F25)
+    val panel = Color(0xFF111E3C)
+    val muted = Color(0xFFA8B5D0)
+    val green = Color(0xFF12C46A)
+    val gold = Color(0xFFD4AF37)
+    fun money(value: Long) = "TSh " + "%,d".format(value / 100L)
 
     LaunchedEffect(loans, customers, pendingPayments) {
         for (loan in loans) {
@@ -243,87 +271,150 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
                 continue
             }
             val totalPayable = runCatching {
-                LoanInterestCalculator.calculate(
-                    loan.principalMinor,
-                    loan.monthlyInterestBasisPoints,
-                    loan.termValue,
-                    LoanTermUnit.valueOf(loan.termUnit)
-                ).totalPayable
+                LoanInterestCalculator.calculate(loan.principalMinor, loan.monthlyInterestBasisPoints,
+                    loan.termValue, LoanTermUnit.valueOf(loan.termUnit)).totalPayable
             }.getOrDefault(loan.principalMinor)
             val confirmed = database.repaymentDao().confirmedTotal(loan.id)
             if (confirmed >= totalPayable) {
                 LoanReminderScheduler.cancel(context, "lender", loan.id.toString(), dueAt)
             } else {
-                LoanReminderScheduler.schedule(
-                    context, "lender", loan.id.toString(), customer.fullName,
-                    customer.customerCode.ifBlank { customer.id.toString() }, dueAt
-                )
+                LoanReminderScheduler.schedule(context, "lender", loan.id.toString(), customer.fullName,
+                    customer.customerCode.ifBlank { customer.id.toString() }, dueAt)
             }
         }
     }
 
     LaunchedEffect(cloudClient) {
-        if (cloudClient != null) {
-            runCatching {
-                val cloudOffers = cloudClient.lenderLoanOffers()
-                for (index in 0 until cloudOffers.length()) {
-                    val offer = cloudOffers.optJSONObject(index) ?: continue
-                    val cloudId = offer.optString("id")
-                    val status = offer.optString("status")
-                    if (cloudId.isBlank() || status !in listOf("ACCEPTED", "DECLINED")) continue
-                    val respondedAt = offer.optString("responded_at").takeIf { it.isNotBlank() }
-                        ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
-                    database.loanDao().syncCloudResponse(
-                        cloudId,
-                        status,
-                        respondedAt,
-                        offer.optString("customer_response_note")
-                    )
-                }
+        if (cloudClient != null) runCatching {
+            val cloudOffers = cloudClient.lenderLoanOffers()
+            for (index in 0 until cloudOffers.length()) {
+                val offer = cloudOffers.optJSONObject(index) ?: continue
+                val cloudId = offer.optString("id")
+                val status = offer.optString("status")
+                if (cloudId.isBlank() || status !in listOf("ACCEPTED", "DECLINED")) continue
+                val respondedAt = offer.optString("responded_at").takeIf { it.isNotBlank() }
+                    ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+                database.loanDao().syncCloudResponse(cloudId, status, respondedAt,
+                    offer.optString("customer_response_note"))
             }
         }
     }
 
-    DashboardCard(
-        if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard",
-        if (sw) "Muhtasari wa mikopo yako" else "Your lending overview",
-        listOf(
-            (if (sw) "Wateja" else "Customers") to customers.size.toString(),
-            (if (sw) "Mikopo hai" else "Active loans") to activeLoans.toString(),
-            (if (sw) "Ofa zinazosubiri" else "Offers awaiting response") to waitingOffers.toString(),
-            (if (sw) "Malipo yanayosubiri" else "Payments awaiting review") to pendingPayments.size.toString()
-        )
-    )
-    Spacer(Modifier.height(12.dp))
-    FormCard(
-        if (sw) "Mikopo iliyohifadhiwa" else "Saved loan offers",
-        if (sw) "Hali ya kila ofa inasasishwa kutoka kwenye hifadhidata ya simu hii." else "Each offer status is read from this device's database."
-    ) {
-        if (loans.isEmpty()) {
-            EmptyState(if (sw) "Bado hakuna mikopo. Tengeneza ofa ya kwanza." else "No loans yet. Create your first offer.")
-        } else {
-            loans.forEach { loan ->
-                val customer = customers.firstOrNull { it.id == loan.customerId }
-                val status = when (loan.acceptanceStatus) {
-                    "PENDING_CUSTOMER" -> if (sw) "Inasubiri mteja" else "Awaiting customer"
-                    "ACCEPTED" -> if (sw) "Imekubaliwa" else "Accepted"
-                    "DECLINED" -> if (sw) "Imekataliwa" else "Declined"
-                    else -> loan.acceptanceStatus
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Card(
+            Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF15336F))
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (sw) "Salio la kukusanya" else "Outstanding collection", color = Color(0xFFD2DDF1), fontSize = 14.sp)
+                Text(money(outstanding), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
+                HorizontalDivider(color = Color(0xFF38517D))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(if (sw) "Mikopo hai: $activeLoans" else "Active loans: $activeLoans", color = Color(0xFFD2DDF1), fontSize = 12.sp)
+                    Text(if (sw) "Ofa: $waitingOffers" else "Offers: $waitingOffers", color = Color(0xFFD2DDF1), fontSize = 12.sp)
                 }
-                InfoCard(
-                    customer?.fullName ?: (if (sw) "Mteja #${loan.customerId}" else "Customer #${loan.customerId}"),
-                    "TZS ${"%,d".format(loan.principalMinor)} • ${loan.termValue} ${loan.termUnit.lowercase()} • $status"
-                )
             }
         }
+
+        Text(if (sw) "Muhtasari" else "Overview", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        androidx.compose.foundation.layout.FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            val kpis = listOf(
+                Triple(if (sw) "Madeni yaliyobaki" else "Outstanding debt", money(outstanding), "▣"),
+                Triple(if (sw) "Marejesho" else "Repayments", money(totalRepayments), "↙"),
+                Triple(if (sw) "Riba ya mikopo" else "Loan interest", money(interestTotal), "↗"),
+                Triple(if (sw) "Wateja" else "Customers", customers.size.toString(), "♙")
+            )
+            kpis.forEach { item ->
+                Card(
+                    Modifier.weight(1f).widthIn(min = 135.dp),
+                    shape = RoundedCornerShape(17.dp),
+                    colors = CardDefaults.cardColors(containerColor = panel)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(item.third, color = green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(item.first, color = muted, fontSize = 11.sp)
+                        Text(item.second, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        Text(if (sw) "Huduma za Haraka" else "Quick actions", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                Triple(if (sw) "Toa Mkopo" else "New loan", "＋", LenderPage.NEW_LOAN.name),
+                Triple(if (sw) "Pokea Malipo" else "Payment", "↙", LenderPage.RECORD_PAYMENT.name),
+                Triple(if (sw) "Ripoti" else "Reports", "▤", LenderPage.PAYMENT_REVIEW.name)
+            ).forEach { item ->
+                Card(
+                    Modifier.weight(1f),
+                    onClick = { onNavigate(item.third) },
+                    shape = RoundedCornerShape(17.dp),
+                    colors = CardDefaults.cardColors(containerColor = panel)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(item.second, color = green, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text(item.first, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+        }
+
+        Card(
+            Modifier.fillMaxWidth(),
+            onClick = { showCustomerForm = !showCustomerForm },
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF24543F))
+        ) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(13.dp)) {
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF073A2B))) {
+                    Text("♙+", Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = green, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(if (sw) "Sajili Mteja Mpya" else "Register New Customer", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Ongeza mteja na umfungulie akaunti" else "Add a customer and create their account", color = muted, fontSize = 12.sp)
+                }
+                Text("›", color = green, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (showCustomerForm) {
+            CustomerRecordsPanel(database, sw, cloudClient)
+        }
+
+        Text(if (sw) "Mikopo ya karibuni" else "Recent loans", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = panel)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (loans.isEmpty()) {
+                    Text("—", color = muted, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Hakuna mikopo bado" else "No loans yet", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (sw) "Mikopo utakayoitoa itaonekana hapa." else "Loans you issue will appear here.", color = muted, fontSize = 12.sp)
+                } else {
+                    loans.take(5).forEach { loan ->
+                        val customer = customers.firstOrNull { it.id == loan.customerId }
+                        Text(customer?.fullName ?: (if (sw) "Mteja #${loan.customerId}" else "Customer #${loan.customerId}"),
+                            color = Color.White, fontWeight = FontWeight.SemiBold)
+                        Text("${money(loan.principalMinor)} • ${loan.termValue} ${loan.termUnit.lowercase()} • ${loan.acceptanceStatus}",
+                            color = muted, fontSize = 12.sp)
+                        HorizontalDivider(color = Color(0xFF26385D))
+                    }
+                }
+            }
+        }
+        if (pendingPayments.isNotEmpty()) {
+            Text(if (sw) "Malipo yanayosubiri uhakiki: ${pendingPayments.size}" else "Payments awaiting review: ${pendingPayments.size}",
+                color = gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
-    Spacer(Modifier.height(12.dp))
-    CustomerRecordsPanel(database, sw, cloudClient)
-    Spacer(Modifier.height(12.dp))
-    InfoCard(
-        if (sw) "Kumbuka" else "Reminder",
-        if (sw) "Ofa zilizohifadhiwa hapa bado hazijatumwa kwa simu ya mteja. Mteja lazima akubali masharti na kuthibitisha kupokea fedha kabla mkopo haujaanza." else "Offers saved here have not yet been sent to the customer's phone. The customer must accept the terms and acknowledge receipt before a loan becomes active."
-    )
 }
 
 @Composable

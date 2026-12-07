@@ -128,18 +128,26 @@ fun BremCustomerRepaymentPanel(
                         busy = true
                         scope.launch {
                             try {
+                                val loanId = selectedLoan
+                                val submittedAmount = amount.toLong()
                                 client.submitRepaymentReport(
-                                    loanId = selectedLoan,
-                                    amountMinor = amount.toLong(),
+                                    loanId = loanId,
+                                    amountMinor = submittedAmount,
                                     paidAtIso = Instant.now().toString(),
                                     paymentMethod = method,
                                     transactionReference = reference.trim(),
                                     note = note.trim()
                                 )
-                                onMessage("Ripoti ya malipo imetumwa. Salio halitapungua hadi mkopeshaji athibitishe.")
                                 amount = ""; reference = ""; note = ""
-                                history = client.repaymentHistoryForLoan(selectedLoan).toObjectList()
+                                runCatching { client.repaymentHistoryForLoan(loanId).toObjectList() }
+                                    .onSuccess { rows ->
+                                        if (selectedLoan == loanId) {
+                                            history = rows
+                                            historyLoanId = loanId
+                                        }
+                                    }
                                 onRefresh()
+                                onMessage("Ripoti ya malipo imetumwa. Salio halitapungua hadi mkopeshaji athibitishe.")
                             } catch (error: Exception) {
                                 onMessage(error.message ?: "Imeshindikana kutuma ripoti.")
                             } finally { busy = false }
@@ -158,8 +166,9 @@ fun BremCustomerRepaymentPanel(
                     LoanTermUnit.valueOf(terms.optString("term_unit"))
                 ).totalPayable
             }.getOrDefault(0L)
-            // Older loan snapshots may not contain total_payable_minor.
-            val totalPayable = terms.optLong("total_payable_minor", calculatedTotal)
+            // Older or incomplete snapshots may omit the stored total or contain zero.
+            val storedTotal = terms.optLong("total_payable_minor", 0L)
+            val totalPayable = storedTotal.takeIf { it > 0L } ?: calculatedTotal
             // Never apply rows from a previously selected loan to this loan's balance.
             val selectedHistory = if (historyLoanId == selectedLoan) history else emptyList()
             val confirmedPaid = selectedHistory.filter { it.optString("status") == "CONFIRMED" }

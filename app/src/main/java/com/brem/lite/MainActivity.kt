@@ -234,7 +234,7 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
     val activeLoans = loans.count { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
     val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
 
-    LaunchedEffect(loans, customers) {
+    LaunchedEffect(loans, customers, pendingPayments) {
         for (loan in loans) {
             val dueAt = loan.dueAt ?: continue
             val customer = customers.firstOrNull { it.id == loan.customerId } ?: continue

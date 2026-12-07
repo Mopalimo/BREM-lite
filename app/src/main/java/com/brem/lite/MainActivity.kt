@@ -3,6 +3,7 @@ package com.brem.lite
 import android.os.Bundle
 import android.content.Intent
 import com.brem.lite.data.cloud.BremCloudClient
+import com.brem.lite.notifications.LoanReminderScheduler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
@@ -45,6 +46,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
         pendingInviteToken = extractInviteToken(intent)
         pendingGoogleCallback = extractGoogleCallback(intent)
         val preferences = getSharedPreferences("brem_lite_preferences", MODE_PRIVATE)
@@ -224,6 +230,34 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
     val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
     val activeLoans = loans.count { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
     val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
+
+    LaunchedEffect(loans, customers) {
+        for (loan in loans) {
+            val dueAt = loan.dueAt ?: continue
+            val customer = customers.firstOrNull { it.id == loan.customerId } ?: continue
+            if (loan.acceptanceStatus != "ACCEPTED" || loan.isClosed) {
+                LoanReminderScheduler.cancel(context, "lender", loan.id.toString(), dueAt)
+                continue
+            }
+            val totalPayable = runCatching {
+                LoanInterestCalculator.calculate(
+                    loan.principalMinor,
+                    loan.monthlyInterestBasisPoints,
+                    loan.termValue,
+                    LoanTermUnit.valueOf(loan.termUnit)
+                ).totalPayable
+            }.getOrDefault(loan.principalMinor)
+            val confirmed = database.repaymentDao().confirmedTotal(loan.id)
+            if (confirmed >= totalPayable) {
+                LoanReminderScheduler.cancel(context, "lender", loan.id.toString(), dueAt)
+            } else {
+                LoanReminderScheduler.schedule(
+                    context, "lender", loan.id.toString(), customer.fullName,
+                    customer.customerCode.ifBlank { customer.id.toString() }, dueAt
+                )
+            }
+        }
+    }
 
     LaunchedEffect(cloudClient) {
         if (cloudClient != null) {

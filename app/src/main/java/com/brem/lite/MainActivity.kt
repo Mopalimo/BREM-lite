@@ -3,7 +3,7 @@ package com.brem.lite
 import android.os.Bundle
 import android.content.Intent
 import com.brem.lite.data.cloud.BremCloudClient
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -38,7 +38,7 @@ private val Amber: Color @Composable get() = if (LocalBremDark.current) Color(0x
 private val CardSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF142235) else Color.White
 private val NoticeSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF17372F) else Color(0xFFEAF5F0)
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private var darkMode by mutableStateOf(false)
     private var pendingInviteToken by mutableStateOf<String?>(null)
     private var pendingGoogleCallback by mutableStateOf<String?>(null)

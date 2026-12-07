@@ -293,6 +293,14 @@ class BremCloudClient(context: Context) {
         )
     }
 
+    suspend fun customerLoanRepaymentReports(loanId: String): JSONArray {
+        val session = requireSession()
+        return requestArray(
+            "/rest/v1/brem_repayment_reports?select=amount_minor,status&loan_id=eq.$loanId",
+            session.accessToken
+        )
+    }
+
     suspend fun lenderCustomers(): JSONArray {
         val session = requireSession()
         return requestArray(

@@ -367,12 +367,18 @@ fun BremCloudRoot(
 }
 
 @Composable
-fun BremCustomerCloudHome(
-    client: BremCloudClient,
-    onSignOut: () -> Unit
-) {
+fun BremCustomerCloudHome(client: BremCloudClient, onSignOut: () -> Unit) {
+    val navy = androidx.compose.ui.graphics.Color(0xFF071B3A)
+    val ocean = androidx.compose.ui.graphics.Color(0xFF123D78)
+    val emerald = androidx.compose.ui.graphics.Color(0xFF0E8A50)
+    val gold = androidx.compose.ui.graphics.Color(0xFFD4AF37)
+    val milk = androidx.compose.ui.graphics.Color(0xFFF4F7FC)
+    val grey = androidx.compose.ui.graphics.Color(0xFFE9EEF5)
+    val ink = androidx.compose.ui.graphics.Color(0xFF17263D)
+    val muted = androidx.compose.ui.graphics.Color(0xFF64748B)
     var profile by remember { mutableStateOf<JSONObject?>(null) }
     var offers by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var confirmedByLoan by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var busy by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf("") }
     var reviewedChecks by remember { mutableStateOf(setOf<String>()) }
@@ -386,61 +392,183 @@ fun BremCustomerCloudHome(
             val account = client.customerAccount()
             profile = account
             val rows: JSONArray = client.customerLoanOffers(account.optString("id"))
-            val loadedOffers = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
-            offers = loadedOffers
+            val loaded = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            offers = loaded
+            val totals = mutableMapOf<String, Long>()
             val customerName = account.optString("full_name", "Mteja")
             val customerCode = account.optString("customer_code", "")
-            for (offer in loadedOffers) {
-                val loanId = offer.optString("id")
+            for (offer in loaded) {
+                val id = offer.optString("id")
                 val terms = offer.optJSONObject("terms_snapshot") ?: JSONObject()
-                val dueAt = runCatching {
-                    java.time.Instant.parse(terms.optString("due_at")).toEpochMilli()
-                }.getOrDefault(0L)
-                if (loanId.isBlank() || dueAt <= 0L) continue
-                if (offer.optString("status") != "ACCEPTED") {
-                    LoanReminderScheduler.cancel(context, "customer", loanId, dueAt)
-                    continue
-                }
-                val totalPayable = terms.optLong("total_payable_minor", 0L)
-                val reports = client.customerLoanRepaymentReports(loanId)
-                var confirmedTotal = 0L
+                if (id.isBlank()) continue
+                val reports = client.customerLoanRepaymentReports(id)
+                var confirmed = 0L
                 for (index in 0 until reports.length()) {
                     val report = reports.optJSONObject(index) ?: continue
-                    if (report.optString("status") == "CONFIRMED") {
-                        confirmedTotal += report.optLong("amount_minor", 0L)
-                    }
+                    if (report.optString("status") == "CONFIRMED") confirmed += report.optLong("amount_minor", 0L)
                 }
-                if (totalPayable <= 0L || confirmedTotal >= totalPayable) {
-                    LoanReminderScheduler.cancel(context, "customer", loanId, dueAt)
+                totals[id] = confirmed
+                val dueAt = runCatching { java.time.Instant.parse(terms.optString("due_at")).toEpochMilli() }.getOrDefault(0L)
+                if (dueAt <= 0L) continue
+                if (offer.optString("status") != "ACCEPTED") {
+                    LoanReminderScheduler.cancel(context, "customer", id, dueAt)
                 } else {
-                    LoanReminderScheduler.schedule(
-                        context, "customer", loanId,
+                    val payable = terms.optLong("total_payable_minor", 0L)
+                    if (payable <= 0L || confirmed >= payable) LoanReminderScheduler.cancel(context, "customer", id, dueAt)
+                    else LoanReminderScheduler.schedule(context, "customer", id,
                         terms.optString("customer_name").ifBlank { customerName },
-                        terms.optString("customer_code").ifBlank { customerCode },
-                        dueAt
-                    )
+                        terms.optString("customer_code").ifBlank { customerCode }, dueAt)
                 }
             }
+            confirmedByLoan = totals
         } catch (error: Exception) {
             message = error.message ?: "Imeshindikana kupakia taarifa."
         } finally { busy = false }
     }
     LaunchedEffect(Unit) { refresh() }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
-        Text("BREM LITE", color = CloudNavy, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-        Text(
-            if (profile == null) "Dashibodi ya Mteja" else "Habari, ${profile?.optString("full_name") ?: ""}!",
-            color = CloudNavy, fontSize = 23.sp, fontWeight = FontWeight.Bold
-        )
-        Text("Customer ID: ${profile?.optString("customer_code") ?: "—"}", color = CloudMuted)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { scope.launch { refresh() } }) { Text("Onyesha upya") }
-            OutlinedButton(onClick = onSignOut) { Text("Toka") }
+    val accepted = offers.filter { it.optString("status") == "ACCEPTED" }
+    val principalTotal = accepted.sumOf { (it.optJSONObject("terms_snapshot") ?: JSONObject()).optLong("principal_minor", 0L) }
+    val payableTotal = accepted.sumOf { offer ->
+        val t = offer.optJSONObject("terms_snapshot") ?: JSONObject()
+        val principal = t.optLong("principal_minor", 0L)
+        val calculated = runCatching { LoanInterestCalculator.calculate(principal, t.optInt("monthly_interest_basis_points"),
+            t.optInt("term_value"), LoanTermUnit.valueOf(t.optString("term_unit"))).totalPayable }.getOrDefault(principal)
+        t.optLong("total_payable_minor", calculated)
+    }
+    val paidTotal = accepted.sumOf { confirmedByLoan[it.optString("id")] ?: 0L }
+    val remaining = (payableTotal - paidTotal).coerceAtLeast(0L)
+    val interestTotal = (payableTotal - principalTotal).coerceAtLeast(0L)
+    fun money(value: Long) = "TSh " + "%,d".format(value)
+
+    Column(Modifier.fillMaxSize().background(navy).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                Image(painter = painterResource(id = R.drawable.brem_logo), contentDescription = "BREM Lite",
+                    modifier = Modifier.width(74.dp).height(48.dp), contentScale = ContentScale.Fit)
+                Column {
+                    Text("BREM LITE", color = androidx.compose.ui.graphics.Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("HUDUMA ZA KIFEDHA", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                OutlinedButton(onClick = { scope.launch { refresh() } }, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) {
+                    Text(if (busy) "..." else "↻", color = androidx.compose.ui.graphics.Color.White)
+                }
+                OutlinedButton(onClick = onSignOut, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp)) {
+                    Text("Toka", color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp)
+                }
+            }
         }
-        if (busy) CircularProgressIndicator()
-        if (offers.isEmpty() && !busy) {
-            Text("Bado hakuna ofa ya mkopo iliyotumwa kwenye akaunti yako.", color = CloudMuted)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("KARIBU TENA", color = androidx.compose.ui.graphics.Color(0xFFAFC5E2), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            Text("Habari, " + (profile?.optString("full_name")?.takeIf { it.isNotBlank() } ?: "Mteja"),
+                color = androidx.compose.ui.graphics.Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+            Text("ID: " + (profile?.optString("customer_code")?.takeIf { it.isNotBlank() } ?: "—"), color = gold, fontSize = 11.sp)
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(ocean, navy)), androidx.compose.foundation.shape.RoundedCornerShape(23.dp))
+            .padding(19.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("SALIO LA HUDUMA YAKO", color = androidx.compose.ui.graphics.Color(0xFFDCE8F8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("◈", color = gold, fontSize = 22.sp)
+            }
+            Text(money(remaining), color = androidx.compose.ui.graphics.Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+            Text("Kiasi kilichobaki kurejeshwa kwa mtoa huduma", color = androidx.compose.ui.graphics.Color(0xFFC5D8F0), fontSize = 11.sp)
+            androidx.compose.material3.HorizontalDivider(color = androidx.compose.ui.graphics.Color(0xFF42618D))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column {
+                    Text("Mtoa huduma", color = androidx.compose.ui.graphics.Color(0xFFC5D8F0), fontSize = 10.sp)
+                    Text(accepted.firstOrNull()?.optJSONObject("terms_snapshot")?.optString("service_provider_phone")?.takeIf { it.isNotBlank() } ?: "—",
+                        color = androidx.compose.ui.graphics.Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Hali ya huduma", color = androidx.compose.ui.graphics.Color(0xFFC5D8F0), fontSize = 10.sp)
+                    Text(if (accepted.isEmpty()) "Hakuna deni" else "Inaendelea", color = gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Muhtasari wa taarifa zako", color = androidx.compose.ui.graphics.Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            val metrics = listOf(
+                Triple("Kiasi ulichopokea", money(principalTotal), ocean),
+                Triple("Jumla uliyorejesha", money(paidTotal), emerald),
+                Triple("Riba iliyokubaliwa", money(interestTotal), gold),
+                Triple("Malipo yaliyobaki", money(remaining), ocean)
+            )
+            metrics.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    pair.forEach { item ->
+                        Card(Modifier.weight(1f), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = milk), elevation = CardDefaults.cardElevation(1.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                                Text("●", color = item.third, fontSize = 14.sp)
+                                Text(item.first, color = muted, fontSize = 10.sp)
+                                Text(item.second, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth().padding(horizontal = 7.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = emerald)) {
+            Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Ripoti malipo", color = androidx.compose.ui.graphics.Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("Wasilisha taarifa ya malipo kwa mtoa huduma", color = androidx.compose.ui.graphics.Color(0xFFD9F5E9), fontSize = 10.sp)
+                }
+                Text("➜", color = gold, fontSize = 22.sp)
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Huduma za akaunti", color = androidx.compose.ui.graphics.Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = milk)) {
+                Column {
+                    listOf(
+                        Triple("▤", "Makubaliano ya huduma", "Angalia kiasi, riba na masharti"),
+                        Triple("▣", "Risiti zangu", "Malipo yaliyothibitishwa"),
+                        Triple("◷", "Historia ya marejesho", "Rekodi za malipo yako"),
+                        Triple("♙", "Taarifa za mtoa huduma", "Mawasiliano ya anayekuhudumia")
+                    ).forEachIndexed { index, item ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            androidx.compose.foundation.layout.Box(Modifier.background(grey, androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).padding(10.dp)) {
+                                Text(item.first, color = ocean, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(item.second, color = ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                Text(item.third, color = muted, fontSize = 10.sp)
+                            }
+                            Text("›", color = ocean, fontSize = 22.sp)
+                        }
+                        if (index != 3) androidx.compose.material3.HorizontalDivider(color = grey)
+                    }
+                }
+            }
+        }
+        Card(Modifier.fillMaxWidth().padding(horizontal = 7.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = ocean)) {
+            Row(Modifier.fillMaxWidth().padding(15.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("◷", color = gold, fontSize = 23.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Kikumbusho cha marejesho", color = androidx.compose.ui.graphics.Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text("Utapokea taarifa siku 3 kabla ya tarehe ya marejesho.", color = androidx.compose.ui.graphics.Color(0xFFDCE8F8), fontSize = 10.sp)
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("Makubaliano yako", color = androidx.compose.ui.graphics.Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            if (busy) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { CircularProgressIndicator(color = gold) }
+            if (offers.isEmpty() && !busy) {
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = milk), shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text("—", color = ocean, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                        Text("Bado hakuna taarifa za huduma", color = ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Mtoa huduma akikuandikisha, makubaliano yako yataonekana hapa.", color = muted, fontSize = 11.sp)
+                    }
+                }
+            }
         }
         offers.forEach { offer ->
             val terms = offer.optJSONObject("terms_snapshot") ?: JSONObject()
@@ -450,96 +578,76 @@ fun BremCustomerCloudHome(
             val interestBps = terms.optInt("monthly_interest_basis_points")
             val duration = terms.optInt("term_value")
             val unit = terms.optString("term_unit")
-            val calculatedTotal = runCatching {
-                LoanInterestCalculator.calculate(
-                    principal, interestBps, duration, LoanTermUnit.valueOf(unit)
-                ).totalPayable
-            }.getOrDefault(0L)
-            val total = terms.optLong("total_payable_minor", calculatedTotal)
-            val totalInterest = terms.optLong("interest_minor", (total - principal).coerceAtLeast(0L))
-            Card(
-                Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("Masharti ya mkopo", color = CloudNavy, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("Kiasi: TZS ${"%,d".format(principal)}", color = CloudNavy)
-                    Text("Riba kwa mwezi: ${"%.2f".format(interestBps / 100.0)}%", color = CloudNavy)
-                    Text("Riba yote: TZS ${"%,d".format(totalInterest)}", color = CloudNavy)
-                    Text("Muda: $duration $unit", color = CloudNavy)
-                    Text("Jumla ya kulipa: TZS ${"%,d".format(total)}", color = CloudNavy, fontWeight = FontWeight.Bold)
-                    Text("Mwisho wa malipo: ${terms.optString("due_at", "—").take(10)}", color = CloudNavy)
-                    Text("Simu ya mtoa huduma: ${terms.optString("service_provider_phone", "—")}", color = CloudNavy)
-                    Text("Njia ya kupokea fedha: ${terms.optString("disbursement_method", "—")}", color = CloudNavy)
-                    if (terms.optString("notes").isNotBlank()) Text("Maelezo: ${terms.optString("notes")}", color = CloudMuted, fontSize = 12.sp)
-                    Text("Hali: $status", color = CloudGreen, fontWeight = FontWeight.Bold)
+            val calculated = runCatching { LoanInterestCalculator.calculate(principal, interestBps, duration, LoanTermUnit.valueOf(unit)).totalPayable }.getOrDefault(principal)
+            val total = terms.optLong("total_payable_minor", calculated)
+            val interest = terms.optLong("interest_minor", (total - principal).coerceAtLeast(0L))
+            Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = milk)) {
+                Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Makubaliano ya huduma", color = ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(status.replace('_', ' '), color = emerald, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("Kiasi kilichokubaliwa: " + money(principal), color = ink, fontSize = 12.sp)
+                    Text("Riba kwa mwezi: " + "%.2f".format(interestBps / 100.0) + "%", color = muted, fontSize = 11.sp)
+                    Text("Riba yote: " + money(interest), color = ink, fontSize = 12.sp)
+                    Text("Muda: " + duration + " " + unit, color = muted, fontSize = 11.sp)
+                    Text("Jumla ya kurejesha: " + money(total), color = ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("Mwisho wa malipo: " + terms.optString("due_at", "—").take(10), color = muted, fontSize = 11.sp)
+                    Text("Mawasiliano ya mtoa huduma: " + terms.optString("service_provider_phone", "—"), color = muted, fontSize = 11.sp)
+                    if (terms.optString("notes").isNotBlank()) Text("Maelezo: " + terms.optString("notes"), color = muted, fontSize = 11.sp)
                     if (status == "PENDING_CUSTOMER") {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = loanId in reviewedChecks,
-                                onCheckedChange = { checked ->
-                                    reviewedChecks = if (checked) reviewedChecks + loanId else reviewedChecks - loanId
-                                }
-                            )
-                            Text("Nimekagua na kuelewa kiasi, riba, muda na tarehe ya mwisho.", color = CloudNavy, fontSize = 12.sp)
+                            Checkbox(checked = loanId in reviewedChecks, onCheckedChange = { checked ->
+                                reviewedChecks = if (checked) reviewedChecks + loanId else reviewedChecks - loanId
+                            })
+                            Text("Nimekagua na kuelewa kiasi, riba, muda na tarehe.", color = ink, fontSize = 11.sp)
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = loanId in receivedChecks,
-                                onCheckedChange = { checked ->
-                                    receivedChecks = if (checked) receivedChecks + loanId else receivedChecks - loanId
-                                }
-                            )
-                            Text("Nathibitisha kuwa nimepokea kiasi cha mkopo kilichoonyeshwa.", color = CloudNavy, fontSize = 12.sp)
+                            Checkbox(checked = loanId in receivedChecks, onCheckedChange = { checked ->
+                                receivedChecks = if (checked) receivedChecks + loanId else receivedChecks - loanId
+                            })
+                            Text("Nathibitisha kupokea kiasi kilichoonyeshwa.", color = ink, fontSize = 11.sp)
                         }
-                        Button(
-                            enabled = loanId in reviewedChecks && loanId in receivedChecks,
-                            modifier = Modifier.fillMaxWidth(),
+                        Button(enabled = loanId in reviewedChecks && loanId in receivedChecks, modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 scope.launch {
                                     try {
-                                        client.respondToLoanOffer(
-                                            loanId,
-                                            true,
-                                            "Nimekagua masharti na kuthibitisha kupokea kiasi cha mkopo kilichoonyeshwa.",
-                                            offer.optString("terms_hash"),
-                                            reviewedTerms = true,
-                                            confirmedReceivedAmount = true
-                                        )
+                                        client.respondToLoanOffer(loanId, true,
+                                            "Nimekagua masharti na kuthibitisha kupokea kiasi kilichoonyeshwa.",
+                                            offer.optString("terms_hash"), reviewedTerms = true, confirmedReceivedAmount = true)
                                         reviewedChecks = reviewedChecks - loanId
                                         receivedChecks = receivedChecks - loanId
-                                        message = "Umeikubali ofa. Mkopeshaji amepewa taarifa."
+                                        message = "Umekubali makubaliano. Mtoa huduma amepewa taarifa."
                                         refresh()
                                     } catch (error: Exception) { message = error.message ?: "Imeshindikana." }
                                 }
+                            }, colors = ButtonDefaults.buttonColors(containerColor = emerald)
+                        ) { Text("NAKUBALI MAKUBALIANO") }
+                        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
+                            scope.launch {
+                                try {
+                                    client.respondToLoanOffer(loanId, false, "Sikubaliani na makubaliano haya.")
+                                    message = "Umekataa makubaliano haya."
+                                    refresh()
+                                } catch (error: Exception) { message = error.message ?: "Imeshindikana." }
                             }
-                        ) { Text("NAKUBALI MASHARTI") }
-                        OutlinedButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                scope.launch {
-                                    try {
-                                        client.respondToLoanOffer(loanId, false, "Sikubaliani na ofa hii.")
-                                        message = "Umeikataa ofa hii."
-                                        refresh()
-                                    } catch (error: Exception) { message = error.message ?: "Imeshindikana." }
-                                }
-                            }
-                        ) { Text("KATAA OFA") }
+                        }) { Text("KATAA MAKUBALIANO") }
                     } else if (status == "ACCEPTED") {
-                        Text("Umeshakubali masharti haya. Mabadiliko ya masharti yatahitaji ofa mpya.", color = CloudGreen, fontSize = 12.sp)
+                        Text("Umekubali makubaliano haya. Mabadiliko yatahitaji makubaliano mapya.", color = emerald, fontSize = 11.sp)
                     }
                 }
             }
         }
-        BremCustomerRepaymentPanel(
-            client = client,
-            offers = offers,
-            onMessage = { message = it },
-            onRefresh = { scope.launch { refresh() } }
-        )
-        if (message.isNotBlank()) Text(message, color = CloudMuted, fontSize = 13.sp)
-        Spacer(Modifier.height(18.dp))
-        Text("Akaunti hii inaonyesha taarifa zako pekee.", color = CloudMuted, fontSize = 12.sp)
+        Text("Ripoti na historia ya marejesho", color = androidx.compose.ui.graphics.Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        BremCustomerRepaymentPanel(client = client, offers = offers, onMessage = { message = it }, onRefresh = { scope.launch { refresh() } })
+        if (message.isNotBlank()) {
+            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = grey), shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)) {
+                Text(message, Modifier.padding(13.dp), color = ink, fontSize = 12.sp)
+            }
+        }
+        Text("BREM LITE hurahisisha usimamizi na ufuatiliaji wa huduma kati yako na mtoa huduma. Haitoi wala kufadhili mikopo.",
+            color = androidx.compose.ui.graphics.Color(0xFFAFC5E2), fontSize = 10.sp)
+        Text("YOUR SERVICE • YOUR RECORDS • YOUR PRIVACY", Modifier.fillMaxWidth(), color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
     }
 }

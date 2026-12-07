@@ -351,8 +351,8 @@ private fun LenderHome(
                 Triple(if (sw) "Ripoti" else "Reports", "▤", LenderPage.PAYMENT_REVIEW.name)
             ).forEach { item ->
                 Card(
-                    Modifier.weight(1f),
                     onClick = { onNavigate(item.third) },
+                    modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(17.dp),
                     colors = CardDefaults.cardColors(containerColor = panel)
                 ) {
@@ -366,8 +366,8 @@ private fun LenderHome(
         }
 
         Card(
-            Modifier.fillMaxWidth(),
             onClick = { showCustomerForm = !showCustomerForm },
+            modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = panel),
             border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF24543F))

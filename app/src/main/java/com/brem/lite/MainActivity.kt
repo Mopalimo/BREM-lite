@@ -3,6 +3,8 @@ package com.brem.lite
 import android.os.Bundle
 import android.content.Intent
 import com.brem.lite.data.cloud.BremCloudClient
+import com.brem.lite.data.local.LoanInterestCalculator
+import com.brem.lite.data.local.LoanTermUnit
 import com.brem.lite.notifications.LoanReminderScheduler
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
@@ -225,6 +227,7 @@ private fun CustomerNavigation(sw: Boolean, selected: String, onSelect: (String)
 
 @Composable
 private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase, cloudClient: BremCloudClient?) {
+    val context = LocalContext.current
     val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())

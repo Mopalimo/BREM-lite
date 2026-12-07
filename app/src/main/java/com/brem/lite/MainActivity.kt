@@ -190,8 +190,10 @@ fun BremLiteStartScreen(
             when (LenderPage.valueOf(lenderPage)) {
                 LenderPage.HOME -> LenderHome(sw, database, cloudClient) { page -> lenderPage = page; previewNotice = "" }
                 LenderPage.NEW_LOAN -> NewLoanPreview(sw, database, cloudClient) { previewNotice = it }
-                LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
-                LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
+                LenderPage.RECORD_PAYMENT -> if (cloudClient != null) BremCloudLenderRepaymentPanel(cloudClient)
+                    else RecordPaymentScreen(sw, database) { previewNotice = it }
+                LenderPage.PAYMENT_REVIEW -> if (cloudClient != null) BremCloudLenderRepaymentPanel(cloudClient)
+                    else PaymentReviewPreview(sw, database) { previewNotice = it }
                 LenderPage.CLOUD_REPAYMENTS -> BremCloudLenderRepaymentPanel(cloudClient)
             }
             if (previewNotice.isNotBlank()) {
@@ -443,7 +445,7 @@ private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Un
     Spacer(Modifier.height(12.dp))
     InfoCard(
         if (sw) "Faragha ya akaunti" else "Account privacy",
-        if (sw) "Dashibodi halisi itafunguliwa baada ya kuthibitisha mwaliko wako. Haitaonyesha orodha ya wateja wengine, mikopo yao au dashibodi ya mkopeshaji." else "The live dashboard will open only after your invitation is verified. It will not show other customers, their loans or the lender dashboard."
+        if (sw) "Dashibodi halisi itafunguliwa baada ya kuthibitisha mwaliko wako. Haitaonyesha orodha ya wateja wengine, mikopo yao au dashibodi ya mtoa huduma." else "The live dashboard will open only after your invitation is verified. It will not show other customers, their loans or the lender dashboard."
     )
 }
 @Composable
@@ -668,7 +670,7 @@ private fun RepaymentReportPreview(sw: Boolean, onPreview: (String) -> Unit) {
     var reference by rememberSaveable { mutableStateOf("") }
     var evidence by rememberSaveable { mutableStateOf("") }
     FormCard(if (sw) "Ripoti Malipo Yangu" else "Report My Payment",
-        if (sw) "Taarifa hizi zitakaguliwa na mkopeshaji." else "Your lender will review this payment report.") {
+        if (sw) "Taarifa hizi zitakaguliwa na mtoa huduma." else "Your lender will review this payment report.") {
         Field(if (sw) "Kiasi ulicholipa (TZS)" else "Amount paid (TZS)", amount) { amount = it }
         Field(if (sw) "Tarehe ya malipo (YYYY-MM-DD)" else "Payment date (YYYY-MM-DD)", date) { date = it }
         Text(if (sw) "Njia ya malipo" else "Payment method", color = Muted, fontSize = 12.sp)
@@ -777,7 +779,7 @@ private fun RecordPaymentScreen(
                                             paymentMethod = method,
                                             status = "CONFIRMED",
                                             submittedAt = now,
-                                            reviewerNote = "Imerekodiwa na mkopeshaji",
+                                            reviewerNote = "Imerekodiwa na mtoa huduma",
                                             reviewedAt = now
                                         )
                                     )

@@ -147,7 +147,7 @@ fun BremCustomerRepaymentPanel(
                                         }
                                     }
                                 onRefresh()
-                                onMessage("Ripoti ya malipo imetumwa. Salio halitapungua hadi mkopeshaji athibitishe.")
+                                onMessage("Ripoti ya malipo imetumwa. Salio halitapungua hadi mtoa huduma athibitishe.")
                             } catch (error: Exception) {
                                 onMessage(error.message ?: "Imeshindikana kutuma ripoti.")
                             } finally { busy = false }
@@ -228,7 +228,7 @@ fun BremCustomerRepaymentPanel(
                         }
                         if (status == "CONFIRMED") {
                             Text("RISITI YA BREM • #${row.optString("id").take(8).uppercase()}", fontWeight = FontWeight.Bold)
-                            Text("Malipo haya yamekubaliwa na mkopeshaji.", fontSize = 12.sp)
+                            Text("Malipo haya yamekubaliwa na mtoa huduma.", fontSize = 12.sp)
                         }
                         if (row.optString("reviewer_note").isNotBlank()) Text("Maelezo: ${row.optString("reviewer_note")}", fontSize = 12.sp)
                     }
@@ -321,7 +321,7 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
                     OutlinedTextField(
                         value = reviewerNotes[report.optString("id")].orEmpty(),
                         onValueChange = { reviewerNotes = reviewerNotes + (report.optString("id") to it) },
-                        label = { Text("Maelezo ya mkopeshaji") }, modifier = Modifier.fillMaxWidth()
+                        label = { Text("Maelezo ya mtoa huduma") }, modifier = Modifier.fillMaxWidth()
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(

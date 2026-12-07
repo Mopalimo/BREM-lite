@@ -37,6 +37,8 @@ object LoanReminderScheduler {
         dueAt: Long
     ) {
         if (dueAt <= System.currentTimeMillis()) return
+        val prefs = context.applicationContext.getSharedPreferences("brem_lite_preferences", Context.MODE_PRIVATE)
+        if (prefs.getBoolean(sentKey(audience, loanId, dueAt), false)) return
         val reminderAt = dueAt - 3L * DAY_MS
         val delay = (reminderAt - System.currentTimeMillis()).coerceAtLeast(0L)
         val uniqueName = uniqueName(audience, loanId, dueAt)
@@ -62,6 +64,9 @@ object LoanReminderScheduler {
 
     private fun uniqueName(audience: String, loanId: String, dueAt: Long) =
         "brem-loan-reminder-$audience-$loanId-$dueAt"
+
+    fun sentKey(audience: String, loanId: String, dueAt: Long) =
+        "brem-reminder-sent-$audience-$loanId-$dueAt"
 }
 
 class LoanReminderWorker(
@@ -127,6 +132,7 @@ class LoanReminderWorker(
             .build()
         return try {
             NotificationManagerCompat.from(applicationContext).notify(loanId.hashCode(), notification)
+            prefs.edit().putBoolean(LoanReminderScheduler.sentKey(audience, loanId, dueAt), true).apply()
             Result.success()
         } catch (_: SecurityException) {
             Result.success()

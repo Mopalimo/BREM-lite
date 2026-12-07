@@ -237,6 +237,7 @@ private fun LenderHome(
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
     var showCustomerForm by rememberSaveable { mutableStateOf(false) }
+    var confirmedTotals by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
     val acceptedLoans = loans.filter { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
     val activeLoans = acceptedLoans.size
     val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
@@ -254,7 +255,6 @@ private fun LenderHome(
                 loan.termValue, LoanTermUnit.valueOf(loan.termUnit)).totalPayable - loan.principalMinor).coerceAtLeast(0L)
         }.getOrDefault(0L)
     }
-    val dark = Color(0xFF070F25)
     val panel = Color(0xFF111E3C)
     val muted = Color(0xFFA8B5D0)
     val green = Color(0xFF12C46A)

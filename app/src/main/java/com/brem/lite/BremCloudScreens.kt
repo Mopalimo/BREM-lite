@@ -102,7 +102,7 @@ fun BremCloudGate(
                 val actualRole = metadata.optString("brem_role").ifBlank { "lender" }
                 if (actualRole != "lender") {
                     client.signOut()
-                    throw BremCloudException("Google login hii inaruhusiwa kwa mkopeshaji pekee.")
+                    throw BremCloudException("Google login hii inaruhusiwa kwa mtoa huduma pekee.")
                 }
                 onAuthenticated(session, actualRole)
             } catch (error: Exception) {
@@ -151,8 +151,8 @@ fun BremCloudGate(
             Card(Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(25.dp), border = BorderStroke(1.6.dp, Brush.horizontalGradient(listOf(CloudGreen, gold))), colors = CardDefaults.cardColors(containerColor = white), elevation = CardDefaults.cardElevation(8.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFFF0F1F4), androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Button(onClick = { role = "LENDER"; createLender = false; message = "" }, modifier = Modifier.weight(1f).height(46.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = if (role == "LENDER") CloudGreen else androidx.compose.ui.graphics.Color.Transparent, contentColor = if (role == "LENDER") white else CloudMuted), elevation = ButtonDefaults.buttonElevation(defaultElevation = if (role == "LENDER") 2.dp else 0.dp)) { Text(if (role == "LENDER") "✓  Mkopeshaji" else if (sw) "Mkopeshaji" else "Lender", fontWeight = FontWeight.Bold) }
-                        Button(onClick = { role = "CUSTOMER"; createLender = false; message = "" }, modifier = Modifier.weight(1f).height(46.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = if (role == "CUSTOMER") CloudGreen else androidx.compose.ui.graphics.Color.Transparent, contentColor = if (role == "CUSTOMER") white else CloudMuted), elevation = ButtonDefaults.buttonElevation(defaultElevation = if (role == "CUSTOMER") 2.dp else 0.dp)) { Text(if (role == "CUSTOMER") "✓  Mteja" else if (sw) "Mteja" else "Customer", fontWeight = FontWeight.Bold) }
+                        Button(onClick = { role = "LENDER"; createLender = false; message = "" }, modifier = Modifier.weight(1f).height(46.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = if (role == "LENDER") CloudGreen else androidx.compose.ui.graphics.Color.Transparent, contentColor = if (role == "LENDER") white else CloudMuted), elevation = ButtonDefaults.buttonElevation(defaultElevation = if (role == "LENDER") 2.dp else 0.dp)) { Text(if (role == "LENDER") "✓  Mtoa huduma" else if (sw) "Mtoa huduma" else "Service provider", fontWeight = FontWeight.Bold) }
+                        Button(onClick = { role = "CUSTOMER"; createLender = false; message = "" }, modifier = Modifier.weight(1f).height(46.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp), colors = ButtonDefaults.buttonColors(containerColor = if (role == "CUSTOMER") CloudGreen else androidx.compose.ui.graphics.Color.Transparent, contentColor = if (role == "CUSTOMER") white else CloudMuted), elevation = ButtonDefaults.buttonElevation(defaultElevation = if (role == "CUSTOMER") 2.dp else 0.dp)) { Text(if (role == "CUSTOMER") "✓  Mpokea huduma" else if (sw) "Mpokea huduma" else "Service recipient", fontWeight = FontWeight.Bold) }
                     }
                     if (role == "LENDER" && createLender) OutlinedTextField(fullName, { fullName = it }, label = { Text(if (sw) "Jina kamili" else "Full name") }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
                     if (role == "LENDER") OutlinedTextField(email, { email = it }, label = { Text("Email") }, leadingIcon = { Icon(Icons.Default.Email, null, tint = CloudNavy) }, singleLine = true, modifier = Modifier.fillMaxWidth(), shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
@@ -166,7 +166,7 @@ fun BremCloudGate(
                                 val user = client.currentUser()
                                 val appMeta = user.optJSONObject("app_metadata") ?: JSONObject()
                                 val actualRole = appMeta.optString("brem_role").ifBlank { "lender" }
-                                if (actualRole != role.lowercase()) { client.signOut(); throw BremCloudException("Aina ya akaunti haifanani na chaguo lako. Chagua Mkopeshaji au Mteja sahihi.") }
+                                if (actualRole != role.lowercase()) { client.signOut(); throw BremCloudException("Aina ya akaunti haifanani na chaguo lako. Chagua Mtoa huduma au Mpokea huduma sahihi.") }
                                 onAuthenticated(session, actualRole)
                             } catch (error: Exception) { message = error.message ?: "Imeshindikana kuingia." }
                             finally { busy = false }
@@ -247,7 +247,9 @@ fun BremCloudRoot(
                     val user = client.currentUser()
                     val appMeta = user.optJSONObject("app_metadata") ?: JSONObject()
                     val restoredRole = appMeta.optString("brem_role").ifBlank { "lender" }
-                    if (restoredRole == "customer") {
+                    if (restoredRole !in listOf("customer", "lender")) {
+                        client.signOut()
+                    } else if (restoredRole == "customer") {
                         role = "customer"
                         session = restored
                     } else {
@@ -279,8 +281,8 @@ fun BremCloudRoot(
         }
     } else if (accountBlocked) {
         Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
-            Text("Kifaa hiki kimefungwa kwa akaunti nyingine ya mkopeshaji.", color = CloudNavy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text("Taarifa za ndani za kifaa hiki hazitaonyeshwa kwa akaunti tofauti. Tumia akaunti ya awali ya mkopeshaji kwenye kifaa hiki.", color = CloudMuted)
+            Text("Kifaa hiki kimefungwa kwa akaunti nyingine ya mtoa huduma.", color = CloudNavy, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("Taarifa za ndani za kifaa hiki hazitaonyeshwa kwa akaunti tofauti. Tumia akaunti ya awali ya mtoa huduma kwenye kifaa hiki.", color = CloudMuted)
             Button(onClick = {
                 rootScope.launch {
                     client.signOut()
@@ -334,7 +336,7 @@ fun BremCloudRoot(
             )
             if (inviteToken.isNullOrBlank()) {
                 Button(onClick = { offlineMode = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Endelea bila mtandao (mkopeshaji pekee)")
+                    Text("Endelea bila mtandao (mtoa huduma pekee)")
                 }
             } else {
                 Text("Mwaliko huu hauwezi kuamilishwa hadi BREM Cloud iunganishwe.", color = MaterialTheme.colorScheme.error)
@@ -414,7 +416,13 @@ fun BremCustomerCloudHome(client: BremCloudClient, onSignOut: () -> Unit) {
                 if (offer.optString("status") != "ACCEPTED") {
                     LoanReminderScheduler.cancel(context, "customer", id, dueAt)
                 } else {
-                    val payable = terms.optLong("total_payable_minor", 0L)
+                    val principal = terms.optLong("principal_minor", 0L)
+                    val calculatedPayable = runCatching {
+                        LoanInterestCalculator.calculate(principal, terms.optInt("monthly_interest_basis_points"),
+                            terms.optInt("term_value"), LoanTermUnit.valueOf(terms.optString("term_unit"))).totalPayable
+                    }.getOrDefault(principal)
+                    val storedPayable = terms.optLong("total_payable_minor", 0L)
+                    val payable = storedPayable.takeIf { it > 0L } ?: calculatedPayable
                     if (payable <= 0L || confirmed >= payable) LoanReminderScheduler.cancel(context, "customer", id, dueAt)
                     else LoanReminderScheduler.schedule(context, "customer", id,
                         terms.optString("customer_name").ifBlank { customerName },
@@ -435,7 +443,7 @@ fun BremCustomerCloudHome(client: BremCloudClient, onSignOut: () -> Unit) {
         val principal = t.optLong("principal_minor", 0L)
         val calculated = runCatching { LoanInterestCalculator.calculate(principal, t.optInt("monthly_interest_basis_points"),
             t.optInt("term_value"), LoanTermUnit.valueOf(t.optString("term_unit"))).totalPayable }.getOrDefault(principal)
-        t.optLong("total_payable_minor", calculated)
+        t.optLong("total_payable_minor", 0L).takeIf { it > 0L } ?: calculated
     }
     val paidTotal = accepted.sumOf { confirmedByLoan[it.optString("id")] ?: 0L }
     val remaining = (payableTotal - paidTotal).coerceAtLeast(0L)
@@ -450,7 +458,7 @@ fun BremCustomerCloudHome(client: BremCloudClient, onSignOut: () -> Unit) {
                     modifier = Modifier.width(74.dp).height(48.dp), contentScale = ContentScale.Fit)
                 Column {
                     Text("BREM LITE", color = androidx.compose.ui.graphics.Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("HUDUMA ZA KIFEDHA", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    Text("USIMAMIZI WA HUDUMA", color = gold, fontSize = 9.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {

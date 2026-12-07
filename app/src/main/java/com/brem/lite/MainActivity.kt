@@ -182,8 +182,8 @@ fun BremLiteStartScreen(
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
-            Text(if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(if (sw) "Simamia wateja, mikopo na marejesho." else "Manage customers, loans and repayments.", color = Color(0xFFA8B5D0), fontSize = 14.sp)
+            Text(if (sw) "Dashibodi ya mtoa huduma" else "Service provider dashboard", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Simamia wateja, makubaliano na marejesho." else "Manage service agreements and repayments.", color = Color(0xFFA8B5D0), fontSize = 14.sp)
             Spacer(Modifier.height(16.dp))
             LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
             Spacer(Modifier.height(14.dp))
@@ -554,6 +554,8 @@ private fun NewLoanPreview(
                             val localCustomer = requireNotNull(database.customerDao().findById(customerId))
                             var inviteUrl = ""
                             var cloudLoanId = ""
+                            var cloudIssuedAt: Long? = null
+                            var cloudDueAt: Long? = null
                             var cloudCustomerId = localCustomer.cloudCustomerId
                             if (cloudClient?.isConfigured == true) {
                                 if (cloudCustomerId.isBlank()) {
@@ -578,6 +580,13 @@ private fun NewLoanPreview(
                                 )
                                 cloudLoanId = cloudOffer.optString("loan_id")
                                 require(cloudLoanId.isNotBlank()) { "Cloud haikurudisha kitambulisho cha mkopo." }
+                                val serverTerms = cloudOffer.optJSONObject("terms")
+                                    ?: throw IllegalStateException("Cloud haikurudisha masharti ya mkopo.")
+                                cloudIssuedAt = runCatching { java.time.Instant.parse(serverTerms.optString("issued_at")).toEpochMilli() }.getOrNull()
+                                cloudDueAt = runCatching { java.time.Instant.parse(serverTerms.optString("due_at")).toEpochMilli() }.getOrNull()
+                                require(cloudIssuedAt != null && cloudDueAt != null && cloudDueAt!! > cloudIssuedAt!!) {
+                                    "Cloud haikurudisha tarehe sahihi za mkopo."
+                                }
                             }
 
                             val loanId = com.brem.lite.data.local.LoanWorkflow(
@@ -592,6 +601,8 @@ private fun NewLoanPreview(
                                     disbursementMethod = if (method == "M-PESA")
                                         com.brem.lite.data.local.PaymentMethod.MPESA
                                     else com.brem.lite.data.local.PaymentMethod.CASH,
+                                    issuedAt = cloudIssuedAt ?: System.currentTimeMillis(),
+                                    dueAt = cloudDueAt,
                                     notes = terms,
                                     serviceProviderPhone = providerPhone.trim()
                                 )

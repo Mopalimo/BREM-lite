@@ -147,7 +147,7 @@ fun BremLiteStartScreen(
                 Image(
                     painter = painterResource(id = R.drawable.brem_logo),
                     contentDescription = if (sw) "Nembo ya BREM Lite" else "BREM Lite logo",
-                    modifier = Modifier.width(88.dp).height(58.dp),
+                    modifier = Modifier.width(112.dp).height(76.dp),
                     contentScale = ContentScale.Fit
                 )
                 Column {

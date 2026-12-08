@@ -16,3 +16,14 @@ export async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+/** Returns true when an activation claim is old enough to be safely reclaimed. */
+export function isStaleInviteClaim(
+  claimedAt: string | null,
+  nowMs = Date.now(),
+  leaseMs = 10 * 60 * 1000,
+): boolean {
+  if (!claimedAt) return false;
+  const claimedAtMs = new Date(claimedAt).getTime();
+  return Number.isFinite(claimedAtMs) && nowMs - claimedAtMs >= leaseMs;
+}

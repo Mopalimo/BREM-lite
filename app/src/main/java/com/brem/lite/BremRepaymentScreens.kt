@@ -165,7 +165,8 @@ fun BremCustomerRepaymentPanel(
                         scope.launch {
                             var ownerUserId = ""
                             try {
-                                ownerUserId = client.currentSessionUserId()
+                                ownerUserId = client.cachedSessionUserId().orEmpty()
+                                client.currentSessionUserId()
                                 val loanId = selectedLoan
                                 val submittedAmount = amount.toLong()
                                 val fingerprint = listOf(loanId, submittedAmount.toString(), method, reference.trim(), note.trim()).joinToString("|")
@@ -478,7 +479,8 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
                     busy = true
                     var ownerUserId = ""
                     try {
-                        ownerUserId = client.currentSessionUserId()
+                        ownerUserId = client.cachedSessionUserId().orEmpty()
+                                client.currentSessionUserId()
                         val loanId = selectedLoan
                         val amountToRecord = amount.toLong()
                         val fingerprint = listOf(loanId, amountToRecord.toString(), method, reference.trim(), note.trim()).joinToString("|")

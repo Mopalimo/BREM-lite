@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.util.UUID
 
 private val RepayMethods = listOf("CASH", "MPESA", "AIRTEL_MONEY", "TIGO_PESA", "HALOPESA", "OTHER")
 
@@ -50,6 +51,8 @@ fun BremCustomerRepaymentPanel(
     var method by rememberSaveable { mutableStateOf("CASH") }
     var reference by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    // Persist the same id across retries so a timeout cannot create a duplicate report.
+    var clientRequestId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var history by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -118,8 +121,10 @@ fun BremCustomerRepaymentPanel(
                                     paidAtIso = Instant.now().toString(),
                                     paymentMethod = method,
                                     transactionReference = reference.trim(),
-                                    note = note.trim()
+                                    note = note.trim(),
+                                    clientRequestId = clientRequestId
                                 )
+                                clientRequestId = UUID.randomUUID().toString()
                                 onMessage("Ripoti ya malipo imetumwa. Salio halitapungua hadi mkopeshaji athibitishe.")
                                 amount = ""; reference = ""; note = ""
                                 history = client.repaymentHistoryForLoan(selectedLoan).toObjectList()
@@ -158,6 +163,8 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
     var method by rememberSaveable { mutableStateOf("CASH") }
     var reference by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    // Reuse the same request ID after network errors to prevent duplicate lender-entered payments.
+    var clientRequestId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var reviewerNotes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -282,8 +289,10 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
                             paidAtIso = Instant.now().toString(),
                             paymentMethod = method,
                             transactionReference = reference.trim(),
-                            note = note.trim()
+                            note = note.trim(),
+                            clientRequestId = clientRequestId
                         )
+                        clientRequestId = UUID.randomUUID().toString()
                         message = "Malipo yamehifadhiwa kwenye cloud."
                         amount = ""; reference = ""; note = ""
                         refresh()

@@ -1,5 +1,11 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
-import { isStaleInviteClaim, isValidInviteToken, isValidPassword, sha256Hex } from "../_shared/invite_security.ts";
+import {
+  isInviteOwnedAuthUser,
+  isStaleInviteClaim,
+  isValidInviteToken,
+  isValidPassword,
+  sha256Hex,
+} from "../_shared/invite_security.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -10,12 +16,26 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: cors });
 
+async function findAuthUserByEmail(admin: any, email: string) {
+  // Supabase Auth admin currently exposes paginated user listing rather than
+  // a direct email lookup. This path is only used after createUser reports a
+  // duplicate, which is the interrupted-activation recovery case.
+  for (let page = 1; page <= 100; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    const match = data.users.find((user: { email?: string | null }) => user.email?.toLowerCase() === email.toLowerCase());
+    if (match) return match;
+    if (data.users.length < 1000) return null;
+  }
+  throw new Error("Auth user lookup exceeded the safe pagination limit.");
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
 
   const url = Deno.env.get("SUPABASE_URL");
-  const secret = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY"));
+  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY");
   if (!url || !secret) return json(500, { error: "BREM cloud service is not configured." });
 
   let body: { token?: string; password?: string };
@@ -37,9 +57,6 @@ Deno.serve(async (req) => {
     return json(410, { error: "Invitation has expired. Request a new link from the lender." });
   }
 
-  // Recover an invitation left in CLAIMED state if the server process stopped
-  // before account creation completed. The timestamp compare makes the reset
-  // safe against racing activation requests.
   if (invite.status === "CLAIMED") {
     if (!isStaleInviteClaim(invite.claimed_at)) {
       return json(409, { error: "Invitation setup is already in progress. Wait a few minutes, then retry." });
@@ -59,7 +76,7 @@ Deno.serve(async (req) => {
   }
 
   const customer = Array.isArray(invite.brem_customers) ? invite.brem_customers[0] : invite.brem_customers;
-  if (!customer || customer.auth_user_id) return json(409, { error: "Customer account has already been activated." });
+  if (!customer) return json(409, { error: "Customer record for this invitation was not found." });
 
   const claimedAt = new Date().toISOString();
   const { data: claimed } = await admin.from("brem_customer_invites")
@@ -69,53 +86,115 @@ Deno.serve(async (req) => {
     .gt("expires_at", claimedAt)
     .select("id")
     .maybeSingle();
-  if (!claimed) return json(409, { error: "This invitation is already being used. Request a new link if setup fails." });
+  if (!claimed) return json(409, { error: "This invitation is already being used. Please retry shortly." });
 
   const loginEmail = `${customer.customer_code.toLowerCase()}@accounts.brem.invalid`;
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    email: loginEmail,
-    password,
-    email_confirm: true,
-    app_metadata: { brem_role: "customer", brem_customer_id: customer.id },
-    user_metadata: { brem_customer_code: customer.customer_code },
-  });
+  const expectedMetadata = {
+    brem_role: "customer",
+    brem_customer_id: customer.id,
+  };
 
-  if (createError || !created.user) {
-    await admin.from("brem_customer_invites").update({ status: "PENDING", claimed_at: null }).eq("id", invite.id).eq("status", "CLAIMED");
-    return json(400, { error: createError?.message ?? "Could not create customer account." });
-  }
-
-  const now = new Date().toISOString();
-  const { data: linkedCustomer, error: linkError } = await admin.from("brem_customers")
-    .update({ auth_user_id: created.user.id })
-    .eq("id", customer.id)
-    .is("auth_user_id", null)
-    .select("id")
-    .maybeSingle();
-  if (linkError || !linkedCustomer) {
-    await admin.auth.admin.deleteUser(created.user.id);
+  const releaseClaim = async () => {
     await admin.from("brem_customer_invites")
       .update({ status: "PENDING", claimed_at: null })
       .eq("id", invite.id)
-      .eq("status", "CLAIMED");
-    return json(500, { error: "Could not securely link the new account to the customer record." });
+      .eq("status", "CLAIMED")
+      .eq("claimed_at", claimedAt);
+  };
+
+  let authUser: any = null;
+  let createdHere = false;
+
+  if (customer.auth_user_id) {
+    const { data, error } = await admin.auth.admin.getUserById(customer.auth_user_id);
+    if (error || !isInviteOwnedAuthUser(data.user, loginEmail, customer.id)) {
+      await releaseClaim();
+      return json(409, { error: "The linked account does not match this customer invitation. Contact the lender for support." });
+    }
+    authUser = data.user;
+  } else {
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
+      email: loginEmail,
+      password,
+      email_confirm: true,
+      app_metadata: expectedMetadata,
+      user_metadata: { brem_customer_code: customer.customer_code },
+    });
+
+    if (created?.user) {
+      authUser = created.user;
+      createdHere = true;
+    } else {
+      let existing: any = null;
+      try {
+        existing = await findAuthUserByEmail(admin, loginEmail);
+      } catch {
+        await releaseClaim();
+        return json(503, { error: "Could not safely verify the existing customer account. Please retry." });
+      }
+      if (!isInviteOwnedAuthUser(existing, loginEmail, customer.id)) {
+        await releaseClaim();
+        return json(409, {
+          error: createError?.code === "email_exists"
+            ? "An account with this customer login already exists but is not linked to this invitation. Contact the lender."
+            : (createError?.message ?? "Could not create customer account."),
+        });
+      }
+      authUser = existing;
+    }
   }
 
+  // A valid one-time invitation is authority to complete or recover only the
+  // Auth account whose metadata already binds it to this exact customer.
+  const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(authUser.id, {
+    password,
+    app_metadata: { ...(authUser.app_metadata ?? {}), ...expectedMetadata },
+    user_metadata: { ...(authUser.user_metadata ?? {}), brem_customer_code: customer.customer_code },
+  });
+  if (updateError || !updated.user ||
+      !isInviteOwnedAuthUser(updated.user, loginEmail, customer.id)) {
+    if (createdHere) await admin.auth.admin.deleteUser(authUser.id);
+    await releaseClaim();
+    return json(500, { error: "Could not securely finish customer account setup. Please retry." });
+  }
+  authUser = updated.user;
+
+  if (!customer.auth_user_id) {
+    const { data: linkedCustomer, error: linkError } = await admin.from("brem_customers")
+      .update({ auth_user_id: authUser.id })
+      .eq("id", customer.id)
+      .is("auth_user_id", null)
+      .select("id")
+      .maybeSingle();
+
+    if (linkError || !linkedCustomer) {
+      const { data: currentCustomer } = await admin.from("brem_customers")
+        .select("auth_user_id")
+        .eq("id", customer.id)
+        .maybeSingle();
+      if (currentCustomer?.auth_user_id !== authUser.id) {
+        if (createdHere) await admin.auth.admin.deleteUser(authUser.id);
+        await releaseClaim();
+        return json(409, { error: "Customer account could not be linked safely. Please retry or contact the lender." });
+      }
+    }
+  }
+
+  const now = new Date().toISOString();
   const { data: usedInvite, error: usedError } = await admin.from("brem_customer_invites")
     .update({ status: "USED", used_at: now })
     .eq("id", invite.id)
     .eq("status", "CLAIMED")
+    .eq("claimed_at", claimedAt)
     .select("id")
     .maybeSingle();
+
   if (usedError || !usedInvite) {
-    await admin.from("brem_customers").update({ auth_user_id: null }).eq("id", customer.id).eq("auth_user_id", created.user.id);
-    await admin.auth.admin.deleteUser(created.user.id);
-    await admin.from("brem_customer_invites")
-      .update({ status: "PENDING", claimed_at: null })
-      .eq("id", invite.id)
-      .eq("status", "CLAIMED");
-    return json(500, { error: "Could not finalize the invitation. Please request a fresh link." });
+    // Keep the verified customer link in place. A later retry can reclaim the
+    // stale invite, verify the same Auth metadata, and finish this final step.
+    return json(503, { error: "Customer account was linked, but invitation finalization is pending. Retry this link in a few minutes." });
   }
+
   return json(201, {
     customer_code: customer.customer_code,
     login_hint: "Use your BREM customer ID and the password you just created.",

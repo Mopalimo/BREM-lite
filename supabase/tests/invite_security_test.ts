@@ -1,4 +1,5 @@
 import {
+  isInviteOwnedAuthUser,
   isStaleInviteClaim,
   isValidInviteToken,
   isValidPassword,
@@ -41,4 +42,26 @@ Deno.test("stale invitation claims can be recovered but fresh or invalid claims 
   }
   if (isStaleInviteClaim(null, now)) throw new Error("Missing claim timestamp was accepted");
   if (isStaleInviteClaim("not-a-date", now)) throw new Error("Invalid claim timestamp was accepted");
+});
+
+Deno.test("only the matching customer-owned Auth account can be reused", () => {
+  const valid = {
+    email: "brm-a1b2c3d4@accounts.brem.invalid",
+    app_metadata: { brem_role: "customer", brem_customer_id: "customer-123" },
+  };
+  if (!isInviteOwnedAuthUser(valid, "BRM-A1B2C3D4@accounts.brem.invalid", "customer-123")) {
+    throw new Error("Matching customer Auth account was rejected");
+  }
+  if (isInviteOwnedAuthUser(valid, "other@accounts.brem.invalid", "customer-123")) {
+    throw new Error("Different email was accepted");
+  }
+  if (isInviteOwnedAuthUser(valid, "BRM-A1B2C3D4@accounts.brem.invalid", "customer-999")) {
+    throw new Error("Different customer account was accepted");
+  }
+  if (isInviteOwnedAuthUser({
+    email: valid.email,
+    app_metadata: { brem_role: "owner", brem_customer_id: "customer-123" },
+  }, valid.email, "customer-123")) {
+    throw new Error("Non-customer Auth role was accepted");
+  }
 });

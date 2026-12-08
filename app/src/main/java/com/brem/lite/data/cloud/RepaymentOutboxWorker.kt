@@ -95,8 +95,8 @@ class RepaymentOutboxWorker(
             return Result.retry()
         }
 
-        when (role) {
-            "lender" -> {
+        when {
+            shouldReconcileLenderRepaymentCache(role) -> {
                 try {
                     syncCloudRepaymentReports(database, client)
                 } catch (error: Exception) {

@@ -164,6 +164,91 @@ class BremCloudClient(context: Context) {
     }
 
 
+    suspend fun submitRepaymentReport(
+        loanId: String,
+        amountMinor: Long,
+        paidAtIso: String,
+        paymentMethod: String,
+        transactionReference: String = "",
+        note: String = "",
+        clientRequestId: String = java.util.UUID.randomUUID().toString()
+    ): JSONObject {
+        require(amountMinor > 0) { "Kiasi cha malipo lazima kiwe zaidi ya sifuri." }
+        val session = requireSession()
+        return request(
+            method = "POST",
+            path = "/functions/v1/submit-repayment-report",
+            body = JSONObject()
+                .put("loan_id", loanId)
+                .put("amount_minor", amountMinor)
+                .put("reported_paid_at", paidAtIso)
+                .put("payment_method", paymentMethod)
+                .put("transaction_reference", transactionReference)
+                .put("note", note)
+                .put("client_request_id", clientRequestId),
+            accessToken = session.accessToken
+        )
+    }
+
+    suspend fun reviewRepaymentReport(
+        reportId: String,
+        confirm: Boolean,
+        reviewerNote: String = ""
+    ): JSONObject {
+        val session = requireSession()
+        return request(
+            method = "POST",
+            path = "/functions/v1/review-repayment-report",
+            body = JSONObject()
+                .put("report_id", reportId)
+                .put("decision", if (confirm) "CONFIRMED" else "DECLINED")
+                .put("reviewer_note", reviewerNote),
+            accessToken = session.accessToken
+        )
+    }
+
+    suspend fun recordLenderRepayment(
+        loanId: String,
+        amountMinor: Long,
+        paidAtIso: String,
+        paymentMethod: String,
+        transactionReference: String = "",
+        note: String = "",
+        clientRequestId: String = java.util.UUID.randomUUID().toString()
+    ): JSONObject {
+        require(amountMinor > 0) { "Kiasi cha malipo lazima kiwe zaidi ya sifuri." }
+        val session = requireSession()
+        return request(
+            method = "POST",
+            path = "/functions/v1/record-lender-repayment",
+            body = JSONObject()
+                .put("loan_id", loanId)
+                .put("amount_minor", amountMinor)
+                .put("paid_at", paidAtIso)
+                .put("payment_method", paymentMethod)
+                .put("transaction_reference", transactionReference)
+                .put("note", note)
+                .put("client_request_id", clientRequestId),
+            accessToken = session.accessToken
+        )
+    }
+
+    suspend fun lenderPendingRepaymentReports(): JSONArray {
+        val session = requireSession()
+        return requestArray(
+            "/rest/v1/brem_repayment_reports?select=id,loan_id,customer_id,amount_minor,reported_paid_at,payment_method,transaction_reference,note,status,submitted_at&status=eq.PENDING&order=submitted_at.asc",
+            session.accessToken
+        )
+    }
+
+    suspend fun repaymentHistoryForLoan(loanId: String): JSONArray {
+        val session = requireSession()
+        return requestArray(
+            "/rest/v1/brem_repayment_reports?select=id,loan_id,customer_id,amount_minor,reported_paid_at,payment_method,transaction_reference,note,status,submitted_at,reviewed_at,reviewer_note&loan_id=eq.$loanId&order=reported_paid_at.desc",
+            session.accessToken
+        )
+    }
+
     suspend fun customerAccount(): JSONObject {
         val session = requireSession()
         val rows = requestArray(
@@ -192,7 +277,7 @@ class BremCloudClient(context: Context) {
     suspend fun lenderLoanOffers(): JSONArray {
         val session = requireSession()
         return requestArray(
-            "/rest/v1/brem_loan_offers?select=id,customer_id,status,terms_snapshot,created_at&order=created_at.desc",
+            "/rest/v1/brem_loan_offers?select=id,customer_id,status,terms_snapshot,created_at,responded_at,customer_response_note&order=created_at.desc",
             session.accessToken
         )
     }

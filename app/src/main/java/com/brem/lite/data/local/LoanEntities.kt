@@ -22,7 +22,7 @@ data class CustomerEntity(
 @Entity(tableName = "loans", foreignKeys = [ForeignKey(
     entity = CustomerEntity::class, parentColumns = ["id"], childColumns = ["customerId"],
     onDelete = ForeignKey.RESTRICT
-)], indices = [Index("customerId"), Index("acceptanceStatus")])
+)], indices = [Index("customerId"), Index("acceptanceStatus"), Index("cloudLoanId")])
 data class LoanEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val customerId: Long,
@@ -39,7 +39,8 @@ data class LoanEntity(
     @ColumnInfo(defaultValue = "'PENDING_CUSTOMER'") val acceptanceStatus: String = "PENDING_CUSTOMER",
     val customerAcceptedAt: Long? = null,
     @ColumnInfo(defaultValue = "''") val customerResponseNote: String = "",
-    @ColumnInfo(defaultValue = "''") val serviceProviderPhone: String = ""
+    @ColumnInfo(defaultValue = "''") val serviceProviderPhone: String = "",
+    @ColumnInfo(defaultValue = "''") val cloudLoanId: String = ""
 )
 
 @Entity(tableName = "repayments", foreignKeys = [ForeignKey(

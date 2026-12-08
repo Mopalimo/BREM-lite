@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class LenderPage { HOME, NEW_LOAN, RECORD_PAYMENT, PAYMENT_REVIEW }
+private enum class LenderPage { HOME, NEW_LOAN, RECORD_PAYMENT, PAYMENT_REVIEW, CLOUD_REPAYMENTS }
 private enum class CustomerPage { HOME, LOAN_OFFER, REPORT_PAYMENT }
 
 @Composable
@@ -162,6 +162,7 @@ fun BremLiteStartScreen(
                 LenderPage.NEW_LOAN -> NewLoanPreview(sw, database, cloudClient) { previewNotice = it }
                 LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
                 LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
+                LenderPage.CLOUD_REPAYMENTS -> BremCloudLenderRepaymentPanel(cloudClient)
             }
             if (previewNotice.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -181,6 +182,7 @@ private fun LenderNavigation(sw: Boolean, selected: String, onSelect: (String) -
         NavChip(if (sw) "Mkopo mpya" else "New loan", selected == LenderPage.NEW_LOAN.name, Modifier.weight(1f)) { onSelect(LenderPage.NEW_LOAN.name) }
         NavChip(if (sw) "Rekodi malipo" else "Record payment", selected == LenderPage.RECORD_PAYMENT.name, Modifier.weight(1f)) { onSelect(LenderPage.RECORD_PAYMENT.name) }
         NavChip(if (sw) "Hakiki" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.weight(1f)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
+        NavChip(if (sw) "Cloud" else "Cloud", selected == LenderPage.CLOUD_REPAYMENTS.name, Modifier.weight(1f)) { onSelect(LenderPage.CLOUD_REPAYMENTS.name) }
     }
 }
 
@@ -200,6 +202,28 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
     val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
     val activeLoans = loans.count { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
     val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
+
+    LaunchedEffect(cloudClient) {
+        if (cloudClient != null) {
+            runCatching {
+                val cloudOffers = cloudClient.lenderLoanOffers()
+                for (index in 0 until cloudOffers.length()) {
+                    val offer = cloudOffers.optJSONObject(index) ?: continue
+                    val cloudId = offer.optString("id")
+                    val status = offer.optString("status")
+                    if (cloudId.isBlank() || status !in listOf("ACCEPTED", "DECLINED")) continue
+                    val respondedAt = offer.optString("responded_at").takeIf { it.isNotBlank() }
+                        ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
+                    database.loanDao().syncCloudResponse(
+                        cloudId,
+                        status,
+                        respondedAt,
+                        offer.optString("customer_response_note")
+                    )
+                }
+            }
+        }
+    }
 
     DashboardCard(
         if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard",
@@ -380,6 +404,7 @@ private fun NewLoanPreview(
                             }
                             val localCustomer = requireNotNull(database.customerDao().findById(customerId))
                             var inviteUrl = ""
+                            var cloudLoanId = ""
                             var cloudCustomerId = localCustomer.cloudCustomerId
                             if (cloudClient?.isConfigured == true) {
                                 if (cloudCustomerId.isBlank()) {
@@ -392,7 +417,7 @@ private fun NewLoanPreview(
                                     }
                                     database.customerDao().updateCloudDetails(customerId, cloudCustomerId, customerCode)
                                 }
-                                cloudClient.createLoanOffer(
+                                val cloudOffer = cloudClient.createLoanOffer(
                                     cloudCustomerId = cloudCustomerId,
                                     principalMinor = principal,
                                     monthlyInterestBasisPoints = rateBps,
@@ -402,6 +427,8 @@ private fun NewLoanPreview(
                                     serviceProviderPhone = providerPhone.trim(),
                                     notes = terms.trim()
                                 )
+                                cloudLoanId = cloudOffer.optString("loan_id")
+                                require(cloudLoanId.isNotBlank()) { "Cloud haikurudisha kitambulisho cha mkopo." }
                             }
 
                             val loanId = com.brem.lite.data.local.LoanWorkflow(
@@ -420,6 +447,9 @@ private fun NewLoanPreview(
                                     serviceProviderPhone = providerPhone.trim()
                                 )
                             )
+                            if (cloudLoanId.isNotBlank()) {
+                                database.loanDao().updateCloudLoanId(loanId, cloudLoanId)
+                            }
                             if (inviteUrl.isNotBlank()) {
                                 val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("BREM invite", inviteUrl))

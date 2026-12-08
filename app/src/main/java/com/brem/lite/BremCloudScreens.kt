@@ -462,6 +462,12 @@ fun BremCustomerCloudHome(
                 }
             }
         }
+        BremCustomerRepaymentPanel(
+            client = client,
+            offers = offers,
+            onMessage = { message = it },
+            onRefresh = { scope.launch { refresh() } }
+        )
         if (message.isNotBlank()) Text(message, color = CloudMuted, fontSize = 13.sp)
         Spacer(Modifier.height(18.dp))
         Text("Akaunti hii inaonyesha taarifa zako pekee.", color = CloudMuted, fontSize = 12.sp)

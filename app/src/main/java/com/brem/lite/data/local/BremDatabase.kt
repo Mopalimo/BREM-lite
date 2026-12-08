@@ -82,15 +82,31 @@ interface RepaymentDao {
     suspend fun decline(repaymentId: Long, reviewedAt: Long, reason: String): Int
 }
 
+@Dao
+interface RepaymentOutboxDao {
+    @Query("SELECT * FROM repayment_outbox WHERE state = 'PENDING' ORDER BY createdAt ASC")
+    suspend fun pending(): List<RepaymentOutboxEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueue(item: RepaymentOutboxEntity): Long
+
+    @Query("UPDATE repayment_outbox SET state = 'SYNCED', lastError = '' WHERE requestId = :requestId AND state = 'PENDING'")
+    suspend fun markSynced(requestId: String): Int
+
+    @Query("UPDATE repayment_outbox SET attempts = :attempts, lastError = :error, state = :state WHERE requestId = :requestId")
+    suspend fun recordAttempt(requestId: String, attempts: Int, error: String, state: String): Int
+}
+
 @Database(
-    entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class],
-    version = 5,
+    entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class, RepaymentOutboxEntity::class],
+    version = 6,
     exportSchema = true
 )
 abstract class BremDatabase : RoomDatabase() {
     abstract fun customerDao(): CustomerDao
     abstract fun loanDao(): LoanDao
     abstract fun repaymentDao(): RepaymentDao
+    abstract fun repaymentOutboxDao(): RepaymentOutboxDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -136,6 +152,24 @@ abstract class BremDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE loans ADD COLUMN cloudLoanId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_loans_cloudLoanId ON loans(cloudLoanId)")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS repayment_outbox (
+                        requestId TEXT NOT NULL,
+                        operation TEXT NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        attempts INTEGER NOT NULL,
+                        state TEXT NOT NULL,
+                        lastError TEXT NOT NULL,
+                        PRIMARY KEY(requestId)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_repayment_outbox_state_createdAt ON repayment_outbox(state, createdAt)")
             }
         }
     }

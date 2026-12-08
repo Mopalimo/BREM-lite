@@ -345,9 +345,15 @@ class BremCloudClient(context: Context) {
                 body = JSONObject().put("refresh_token", refresh)
             )
             saveSession(refreshed)
-        } catch (_: Exception) {
-            vault.clear()
-            null
+        } catch (error: BremCloudException) {
+            // Only discard a refresh token when the server explicitly rejects it.
+            // Network/server failures must preserve the session for offline retry.
+            if (error.httpCode == 400 || error.httpCode == 401) {
+                vault.clear()
+                null
+            } else {
+                throw error
+            }
         }
     }
 

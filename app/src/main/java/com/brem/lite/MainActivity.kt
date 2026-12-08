@@ -237,12 +237,12 @@ fun BremLiteStartScreen(
 
 @Composable
 private fun LenderNavigation(sw: Boolean, selected: String, onSelect: (String) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        NavChip(if (sw) "Muhtasari" else "Overview", selected == LenderPage.HOME.name, Modifier.weight(1f)) { onSelect(LenderPage.HOME.name) }
-        NavChip(if (sw) "Mkopo mpya" else "New loan", selected == LenderPage.NEW_LOAN.name, Modifier.weight(1f)) { onSelect(LenderPage.NEW_LOAN.name) }
-        NavChip(if (sw) "Rekodi malipo" else "Record payment", selected == LenderPage.RECORD_PAYMENT.name, Modifier.weight(1f)) { onSelect(LenderPage.RECORD_PAYMENT.name) }
-        NavChip(if (sw) "Hakiki" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.weight(1f)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
-        NavChip(if (sw) "Cloud" else "Cloud", selected == LenderPage.CLOUD_REPAYMENTS.name, Modifier.weight(1f)) { onSelect(LenderPage.CLOUD_REPAYMENTS.name) }
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NavChip(if (sw) "Muhtasari" else "Overview", selected == LenderPage.HOME.name, Modifier.widthIn(min = 88.dp)) { onSelect(LenderPage.HOME.name) }
+        NavChip(if (sw) "Mkopo mpya" else "New loan", selected == LenderPage.NEW_LOAN.name, Modifier.widthIn(min = 88.dp)) { onSelect(LenderPage.NEW_LOAN.name) }
+        NavChip(if (sw) "Rekodi malipo" else "Record payment", selected == LenderPage.RECORD_PAYMENT.name, Modifier.widthIn(min = 112.dp)) { onSelect(LenderPage.RECORD_PAYMENT.name) }
+        NavChip(if (sw) "Hakiki" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.widthIn(min = 88.dp)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
+        NavChip(if (sw) "Usawazishaji" else "Cloud sync", selected == LenderPage.CLOUD_REPAYMENTS.name, Modifier.widthIn(min = 104.dp)) { onSelect(LenderPage.CLOUD_REPAYMENTS.name) }
     }
 }
 
@@ -671,8 +671,9 @@ private fun PerformanceGraphCard(
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF121A2B)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F2D47)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -680,22 +681,23 @@ private fun PerformanceGraphCard(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(if (sw) "Mwenendo wa fedha" else "Financial performance", color = Color(0xFF10243A), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(if (sw) "Mikopo na marejesho" else "Loans and repayments", color = Color(0xFF687789), fontSize = 11.sp)
+                    Text(if (sw) "Mwenendo wa fedha" else "Financial performance", color = Color(0xFFF1F5F9), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Mikopo na marejesho" else "Loans and repayments", color = Color(0xFF94A3B8), fontSize = 12.sp)
                 }
-                Text("LIVE", color = Color(0xFF0E8A50), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                Text("LIVE", color = Color(0xFF10B981), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 periods.forEach { (period, label) ->
                     FilterChip(
                         selected = selectedPeriod == period.name,
                         onClick = { onPeriodChange(period) },
-                        label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                        label = { Text(label, fontSize = 12.sp, maxLines = 1) },
                         modifier = Modifier.weight(1f),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Color(0xFFE7F0FF),
-                            selectedLabelColor = Color(0xFF0A2558),
-                            labelColor = Color(0xFF526174)
+                            selectedContainerColor = Color(0xFF1D4ED8),
+                            selectedLabelColor = Color.White,
+                            containerColor = Color(0xFF17243A),
+                            labelColor = Color(0xFFCBD5E1)
                         )
                     )
                 }
@@ -703,11 +705,11 @@ private fun PerformanceGraphCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(9.dp).background(Color(0xFF2563EB), CircleShape))
-                    Text(if (sw) "Mikopo" else "Loans issued", color = Color(0xFF526174), fontSize = 10.sp)
+                    Text(if (sw) "Mikopo" else "Loans issued", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Box(Modifier.size(9.dp).background(Color(0xFF0E9F6E), CircleShape))
-                    Text(if (sw) "Marejesho" else "Confirmed repayments", color = Color(0xFF526174), fontSize = 10.sp)
+                    Text(if (sw) "Marejesho" else "Confirmed repayments", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                 }
             }
             androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(154.dp)) {
@@ -721,7 +723,7 @@ private fun PerformanceGraphCard(
                 for (line in 0..4) {
                     val y = top + chartHeight * line / 4f
                     drawLine(
-                        color = Color(0xFFE8EDF3),
+                        color = Color(0xFF26344C),
                         start = Offset(left, y),
                         end = Offset(right, y),
                         strokeWidth = 1.dp.toPx()
@@ -748,7 +750,7 @@ private fun PerformanceGraphCard(
                     values.forEachIndexed { index, value ->
                         val x = left + dx * index
                         val y = bottom - (value.toFloat() / maxValue) * chartHeight
-                        drawCircle(color = Color.White, radius = 5.dp.toPx(), center = Offset(x, y))
+                        drawCircle(color = Color(0xFF121A2B), radius = 5.dp.toPx(), center = Offset(x, y))
                         drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x, y))
                     }
                 }
@@ -757,25 +759,25 @@ private fun PerformanceGraphCard(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 points.forEach { point ->
-                    Text(point.label, color = Color(0xFF687789), fontSize = if (points.size > 7) 8.sp else 9.sp, maxLines = 1)
+                    Text(point.label, color = Color(0xFF94A3B8), fontSize = 12.sp, maxLines = 1)
                 }
             }
-            HorizontalDivider(color = Color(0xFFE8EDF3))
+            HorizontalDivider(color = Color(0xFF26344C))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(if (sw) "Mikopo iliyotolewa" else "Loans issued", color = Color(0xFF687789), fontSize = 10.sp)
-                    Text("TSh " + "%,d".format(totalLoans), color = Color(0xFF2563EB), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Mikopo iliyotolewa" else "Loans issued", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                    Text("TSh " + "%,d".format(totalLoans), color = Color(0xFF60A5FA), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.End) {
-                    Text(if (sw) "Marejesho yaliyothibitishwa" else "Confirmed repayments", color = Color(0xFF687789), fontSize = 10.sp)
-                    Text("TSh " + "%,d".format(totalRepayments), color = Color(0xFF0E9F6E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Marejesho yaliyothibitishwa" else "Confirmed repayments", color = Color(0xFF94A3B8), fontSize = 12.sp)
+                    Text("TSh " + "%,d".format(totalRepayments), color = Color(0xFF10B981), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Text(
                 if (sw) "Takwimu za kipindi hiki. Malipo yanayosubiri au yaliyokataliwa hayahesabiwi."
                 else "Selected period totals. Pending and declined reports are excluded.",
-                color = Color(0xFF7B8794),
-                fontSize = 9.sp
+                color = Color(0xFF94A3B8),
+                fontSize = 12.sp
             )
         }
     }
@@ -1323,11 +1325,11 @@ private fun EmptyState(message: String) {
 
 @Composable
 private fun NavChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
         shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.outlinedButtonColors(
             containerColor = if (selected) Navy else CardSurface, contentColor = if (selected) CardSurface else Navy
         )) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

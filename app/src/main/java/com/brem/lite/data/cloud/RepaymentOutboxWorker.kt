@@ -102,6 +102,8 @@ class RepaymentOutboxWorker(
         when {
             shouldReconcileLenderRepaymentCache(role, hasLenderProfile) -> {
                 try {
+                    // A reconnect should refresh customer and loan records as well as repayments.
+                    syncCloudLenderCustomersAndLoans(database, client)
                     syncCloudRepaymentReports(database, client)
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error

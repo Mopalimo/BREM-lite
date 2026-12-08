@@ -65,6 +65,8 @@ interface LoanDao {
 
 @Dao
 interface RepaymentDao {
+    @Query("SELECT * FROM repayments ORDER BY paidAt DESC")
+    fun observeAllRepayments(): Flow<List<RepaymentEntity>>
     @Query("SELECT * FROM repayments WHERE loanId = :loanId ORDER BY submittedAt DESC")
     fun observeForLoan(loanId: Long): Flow<List<RepaymentEntity>>
     @Query("SELECT * FROM repayments WHERE status = 'PENDING' ORDER BY submittedAt ASC")

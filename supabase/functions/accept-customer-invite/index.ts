@@ -1,5 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
-import { isValidInviteToken, isValidPassword, sha256Hex } from "../_shared/invite_security.ts";
+import { isStaleInviteClaim, isValidInviteToken, isValidPassword, sha256Hex } from "../_shared/invite_security.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -41,9 +41,7 @@ Deno.serve(async (req) => {
   // before account creation completed. The timestamp compare makes the reset
   // safe against racing activation requests.
   if (invite.status === "CLAIMED") {
-    const claimedAtMs = invite.claimed_at ? new Date(invite.claimed_at).getTime() : NaN;
-    const claimIsStale = Number.isFinite(claimedAtMs) && Date.now() - claimedAtMs >= 10 * 60 * 1000;
-    if (!claimIsStale) {
+    if (!isStaleInviteClaim(invite.claimed_at)) {
       return json(409, { error: "Invitation setup is already in progress. Wait a few minutes, then retry." });
     }
     const { data: reopened } = await admin.from("brem_customer_invites")

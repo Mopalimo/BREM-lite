@@ -406,7 +406,6 @@ private fun LenderHome(
                     )
                 )
             }
-            }
             syncCloudRepaymentReports(database, cloudClient)
             } catch (error: Exception) {
                 android.util.Log.w("BremCloudSync", "Cloud-to-local sync did not complete.", error)

@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.content.Intent
 import com.brem.lite.data.cloud.BremCloudClient
 import com.brem.lite.data.cloud.RepaymentOutboxScheduler
+import com.brem.lite.data.cloud.syncCloudRepaymentReports
 import com.brem.lite.data.local.LoanInterestCalculator
 import com.brem.lite.data.local.LoanTermUnit
 import com.brem.lite.notifications.LoanReminderScheduler
@@ -207,11 +208,11 @@ fun BremLiteStartScreen(
             when (LenderPage.valueOf(lenderPage)) {
                 LenderPage.HOME -> LenderHome(sw, database, cloudClient) { page -> lenderPage = page; previewNotice = "" }
                 LenderPage.NEW_LOAN -> NewLoanPreview(sw, database, cloudClient) { previewNotice = it }
-                LenderPage.RECORD_PAYMENT -> if (cloudClient != null) BremCloudLenderRepaymentPanel(cloudClient)
+                LenderPage.RECORD_PAYMENT -> if (cloudClient != null) BremCloudLenderRepaymentPanel(database, cloudClient)
                     else RecordPaymentScreen(sw, database) { previewNotice = it }
-                LenderPage.PAYMENT_REVIEW -> if (cloudClient != null) BremCloudLenderRepaymentPanel(cloudClient)
+                LenderPage.PAYMENT_REVIEW -> if (cloudClient != null) BremCloudLenderRepaymentPanel(database, cloudClient)
                     else PaymentReviewPreview(sw, database) { previewNotice = it }
-                LenderPage.CLOUD_REPAYMENTS -> BremCloudLenderRepaymentPanel(cloudClient)
+                LenderPage.CLOUD_REPAYMENTS -> BremCloudLenderRepaymentPanel(database, cloudClient)
             }
             if (previewNotice.isNotBlank()) {
                 Spacer(Modifier.height(12.dp))
@@ -282,7 +283,7 @@ private fun LenderHome(
     val gold = Color(0xFFD4AF37)
     fun money(value: Long) = "TSh " + "%,d".format(value)
 
-    LaunchedEffect(loans, customers, pendingPayments) {
+    LaunchedEffect(loans, customers, pendingPayments, allRepayments) {
         val latestTotals = mutableMapOf<Long, Long>()
         for (loan in loans) {
             latestTotals[loan.id] = database.repaymentDao().confirmedTotal(loan.id)
@@ -405,6 +406,8 @@ private fun LenderHome(
                     )
                 )
             }
+            }
+            syncCloudRepaymentReports(database, cloudClient)
             } catch (error: Exception) {
                 android.util.Log.w("BremCloudSync", "Cloud-to-local sync did not complete.", error)
             }

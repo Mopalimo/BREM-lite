@@ -44,8 +44,13 @@ class RepaymentOutboxWorker(
         val database = (applicationContext as BremLiteApplication).database
         val dao = database.repaymentOutboxDao()
         val client = BremCloudClient(applicationContext)
+        val ownerUserId = try {
+            client.currentSessionUserId()
+        } catch (_: Exception) {
+            return Result.retry()
+        }
 
-        for (item in dao.pending()) {
+        for (item in dao.pendingForOwner(ownerUserId)) {
             try {
                 replay(client, item)
                 dao.markSynced(item.requestId)

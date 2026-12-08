@@ -21,6 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.flowOf
+import java.text.DateFormat
+import java.util.Date
 import kotlinx.coroutines.launch
 
 private val LocalBremDark = compositionLocalOf { false }
@@ -75,7 +79,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class LenderPage { HOME, NEW_LOAN, PAYMENT_REVIEW }
+private enum class LenderPage { HOME, NEW_LOAN, RECORD_PAYMENT, PAYMENT_REVIEW }
 private enum class CustomerPage { HOME, LOAN_OFFER, REPORT_PAYMENT }
 
 @Composable
@@ -145,6 +149,7 @@ private fun BremLiteStartScreen(
                 when (LenderPage.valueOf(lenderPage)) {
                     LenderPage.HOME -> LenderHome(sw, database)
                     LenderPage.NEW_LOAN -> NewLoanPreview(sw, database) { previewNotice = it }
+                    LenderPage.RECORD_PAYMENT -> RecordPaymentScreen(sw, database) { previewNotice = it }
                     LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
                 }
             } else {
@@ -172,7 +177,8 @@ private fun LenderNavigation(sw: Boolean, selected: String, onSelect: (String) -
     Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         NavChip(if (sw) "Muhtasari" else "Overview", selected == LenderPage.HOME.name, Modifier.weight(1f)) { onSelect(LenderPage.HOME.name) }
         NavChip(if (sw) "Mkopo mpya" else "New loan", selected == LenderPage.NEW_LOAN.name, Modifier.weight(1f)) { onSelect(LenderPage.NEW_LOAN.name) }
-        NavChip(if (sw) "Hakiki malipo" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.weight(1f)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
+        NavChip(if (sw) "Rekodi malipo" else "Record payment", selected == LenderPage.RECORD_PAYMENT.name, Modifier.weight(1f)) { onSelect(LenderPage.RECORD_PAYMENT.name) }
+        NavChip(if (sw) "Hakiki" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.weight(1f)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
     }
 }
 
@@ -452,6 +458,126 @@ private fun RepaymentReportPreview(sw: Boolean, onPreview: (String) -> Unit) {
             else onPreview(if (sw) "Ripoti imehakikiwa kwenye muonekano tu; haijahifadhiwa wala kutumwa." else "Report validated in preview only; it has not been saved or sent.")
         }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
             Text(if (sw) "Wasilisha Ripoti ya Malipo" else "Submit Payment Report")
+        }
+    }
+}
+
+
+@Composable
+private fun RecordPaymentScreen(
+    sw: Boolean,
+    database: com.brem.lite.data.local.BremDatabase,
+    onMessage: (String) -> Unit
+) {
+    val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val eligible = loans.filter { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
+    var selectedId by rememberSaveable { mutableStateOf(0L) }
+    var amountText by rememberSaveable { mutableStateOf("") }
+    var method by rememberSaveable { mutableStateOf("CASH") }
+    var reference by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(eligible) {
+        if (selectedId == 0L || eligible.none { it.id == selectedId }) {
+            selectedId = eligible.firstOrNull()?.id ?: 0L
+        }
+    }
+    val historyFlow = remember(selectedId) {
+        if (selectedId > 0L) database.repaymentDao().observeForLoan(selectedId)
+        else flowOf(emptyList())
+    }
+    val history by historyFlow.collectAsState(initial = emptyList())
+    val confirmed by database.repaymentDao().observeConfirmedTotal(selectedId).collectAsState(initial = 0L)
+    val loan = eligible.firstOrNull { it.id == selectedId }
+    val calc = loan?.let {
+        runCatching {
+            com.brem.lite.data.local.LoanInterestCalculator.calculate(
+                it.principalMinor, it.monthlyInterestBasisPoints, it.termValue,
+                com.brem.lite.data.local.LoanTermUnit.valueOf(it.termUnit)
+            )
+        }.getOrNull()
+    }
+    val balance = ((calc?.totalPayable ?: 0L) - confirmed).coerceAtLeast(0L)
+    val amount = amountText.toLongOrNull() ?: 0L
+
+    FormCard(
+        if (sw) "Rekodi malipo yaliyopokelewa" else "Record payment received",
+        if (sw) "Baada ya kupokea fedha, hifadhi kiasi, tarehe na kumbukumbu. Salio litapungua mara moja." else "After receiving the money, save the amount and reference. The balance updates immediately."
+    ) {
+        if (eligible.isEmpty()) {
+            EmptyState(if (sw) "Hakuna mkopo uliokubaliwa ulio tayari kupokea malipo." else "No accepted loan is ready for repayment.")
+        } else {
+            Text(if (sw) "Chagua mkopo" else "Choose a loan", color = Emerald, fontWeight = FontWeight.Bold)
+            eligible.forEach { item ->
+                val person = customers.firstOrNull { it.id == item.customerId }
+                FilterChip(
+                    selected = selectedId == item.id,
+                    onClick = { selectedId = item.id },
+                    label = { Text((person?.fullName ?: "Mteja") + " • #" + item.id) }
+                )
+            }
+            if (loan != null && calc != null) {
+                InfoCard(if (sw) "Salio kabla ya malipo" else "Balance before payment", "TZS " + "%,d".format(balance))
+                Field(if (sw) "Kiasi alicholipa (TZS)" else "Amount received (TZS)", amountText) { amountText = it.filter(Char::isDigit) }
+                Text(if (sw) "Njia ya malipo" else "Payment method", color = Muted, fontSize = 12.sp)
+                ChoiceRow(listOf("CASH", "MPESA", "AIRTEL_MONEY", "TIGO_PESA", "HALOPESA", "OTHER"), method) { method = it }
+                Field(if (sw) "Namba ya muamala" else "Transaction reference", reference) { reference = it }
+                Field(if (sw) "Maelezo" else "Note", note, singleLine = false) { note = it }
+                Button(
+                    enabled = !saving && amount > 0 && amount <= balance && (method == "CASH" || reference.isNotBlank()),
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            try {
+                                val now = System.currentTimeMillis()
+                                database.withTransaction {
+                                    val latest = requireNotNull(database.loanDao().findById(loan.id))
+                                    check(latest.acceptanceStatus == "ACCEPTED" && !latest.isClosed)
+                                    val total = com.brem.lite.data.local.LoanInterestCalculator.calculate(
+                                        latest.principalMinor, latest.monthlyInterestBasisPoints,
+                                        latest.termValue, com.brem.lite.data.local.LoanTermUnit.valueOf(latest.termUnit)
+                                    ).totalPayable
+                                    val paid = database.repaymentDao().confirmedTotal(latest.id)
+                                    check(amount > 0 && amount <= total - paid) { "Kiasi kinazidi salio lililobaki." }
+                                    database.repaymentDao().insert(
+                                        com.brem.lite.data.local.RepaymentEntity(
+                                            loanId = latest.id,
+                                            amountMinor = amount,
+                                            paidAt = now,
+                                            note = note.trim(),
+                                            receiptReference = reference.trim().takeIf { it.isNotBlank() },
+                                            paymentMethod = method,
+                                            status = "CONFIRMED",
+                                            submittedAt = now,
+                                            reviewerNote = "Imerekodiwa na mkopeshaji",
+                                            reviewedAt = now
+                                        )
+                                    )
+                                }
+                                onMessage(if (sw) "Malipo yamehifadhiwa. Salio jipya: TZS " + "%,d".format((balance - amount).coerceAtLeast(0L)) else "Payment saved. New balance: TZS " + "%,d".format((balance - amount).coerceAtLeast(0L)))
+                                amountText = ""
+                                reference = ""
+                                note = ""
+                            } catch (error: Exception) {
+                                onMessage(error.message ?: if (sw) "Malipo hayakuhifadhiwa." else "Payment could not be saved.")
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Emerald)
+                ) { Text(if (sw) "Hifadhi Malipo" else "Save payment") }
+                Text(if (sw) "Historia ya malipo" else "Payment history", color = Navy, fontWeight = FontWeight.Bold)
+                if (history.isEmpty()) EmptyState(if (sw) "Bado hakuna malipo." else "No payments recorded yet.")
+                else history.forEach { item ->
+                    val date = DateFormat.getDateTimeInstance().format(Date(item.paidAt))
+                    InfoCard("TZS " + "%,d".format(item.amountMinor) + " • " + item.paymentMethod + " • " + item.status, date + (item.receiptReference?.let { " • Ref: " + it } ?: ""))
+                }
+            }
         }
     }
 }

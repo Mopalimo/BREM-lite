@@ -52,6 +52,9 @@ fun BremCustomerRepaymentPanel(
     var method by rememberSaveable { mutableStateOf("CASH") }
     var reference by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    var requestId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    var requestFingerprint by rememberSaveable { mutableStateOf("") }
+    var requestPaidAtIso by rememberSaveable { mutableStateOf("") }
     var history by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var historyLoanId by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -130,15 +133,25 @@ fun BremCustomerRepaymentPanel(
                             try {
                                 val loanId = selectedLoan
                                 val submittedAmount = amount.toLong()
+                                val fingerprint = listOf(loanId, submittedAmount.toString(), method, reference.trim(), note.trim()).joinToString("|")
+                                if (fingerprint != requestFingerprint) {
+                                    requestId = java.util.UUID.randomUUID().toString()
+                                    requestFingerprint = fingerprint
+                                    requestPaidAtIso = Instant.now().toString()
+                                }
                                 client.submitRepaymentReport(
                                     loanId = loanId,
                                     amountMinor = submittedAmount,
-                                    paidAtIso = Instant.now().toString(),
+                                    paidAtIso = requestPaidAtIso,
                                     paymentMethod = method,
                                     transactionReference = reference.trim(),
-                                    note = note.trim()
+                                    note = note.trim(),
+                                    clientRequestId = requestId
                                 )
                                 amount = ""; reference = ""; note = ""
+                                requestId = java.util.UUID.randomUUID().toString()
+                                requestFingerprint = ""
+                                requestPaidAtIso = ""
                                 runCatching { client.repaymentHistoryForLoan(loanId).toObjectList() }
                                     .onSuccess { rows ->
                                         if (selectedLoan == loanId) {
@@ -253,6 +266,9 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
     var method by rememberSaveable { mutableStateOf("CASH") }
     var reference by rememberSaveable { mutableStateOf("") }
     var note by rememberSaveable { mutableStateOf("") }
+    var requestId by rememberSaveable { mutableStateOf(java.util.UUID.randomUUID().toString()) }
+    var requestFingerprint by rememberSaveable { mutableStateOf("") }
+    var requestPaidAtIso by rememberSaveable { mutableStateOf("") }
     var reviewerNotes by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -400,18 +416,28 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
                     try {
                         val loanId = selectedLoan
                         val amountToRecord = amount.toLong()
+                        val fingerprint = listOf(loanId, amountToRecord.toString(), method, reference.trim(), note.trim()).joinToString("|")
+                        if (fingerprint != requestFingerprint) {
+                            requestId = java.util.UUID.randomUUID().toString()
+                            requestFingerprint = fingerprint
+                            requestPaidAtIso = Instant.now().toString()
+                        }
                         client.recordLenderRepayment(
                             loanId = loanId,
                             amountMinor = amountToRecord,
-                            paidAtIso = Instant.now().toString(),
+                            paidAtIso = requestPaidAtIso,
                             paymentMethod = method,
                             transactionReference = reference.trim(),
-                            note = note.trim()
+                            note = note.trim(),
+                            clientRequestId = requestId
                         )
                         message = "Malipo yamehifadhiwa kwenye cloud."
                         if (selectedLoan == loanId) {
                             amount = ""; reference = ""; note = ""
                         }
+                        requestId = java.util.UUID.randomUUID().toString()
+                        requestFingerprint = ""
+                        requestPaidAtIso = ""
                         refresh()
                     } catch (error: Exception) { message = error.message ?: "Imeshindikana kurekodi malipo." }
                     finally { busy = false }

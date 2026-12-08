@@ -6,18 +6,23 @@ import org.junit.Test
 
 class RepaymentOutboxPolicyTest {
     @Test
-    fun lenderSessionReconcilesLenderRoomCache() {
+    fun explicitLenderRoleReconcilesLenderRoomCache() {
         assertTrue(shouldReconcileLenderRepaymentCache("lender"))
     }
 
     @Test
-    fun customerSessionDoesNotCallLenderOnlyReconciliation() {
-        assertFalse(shouldReconcileLenderRepaymentCache("customer"))
+    fun customerRoleNeverRunsLenderOnlyReconciliation() {
+        assertFalse(shouldReconcileLenderRepaymentCache("customer", hasLenderProfile = true))
     }
 
     @Test
-    fun unknownOrMissingRoleDoesNotReconcileLenderCache() {
+    fun metadataLessLenderMustHaveVerifiedLenderProfile() {
+        assertTrue(shouldReconcileLenderRepaymentCache("", hasLenderProfile = true))
         assertFalse(shouldReconcileLenderRepaymentCache(""))
-        assertFalse(shouldReconcileLenderRepaymentCache("admin"))
+    }
+
+    @Test
+    fun unknownRoleCannotUseLenderProfileAsFallback() {
+        assertFalse(shouldReconcileLenderRepaymentCache("admin", hasLenderProfile = true))
     }
 }

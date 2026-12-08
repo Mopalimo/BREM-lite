@@ -11,6 +11,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +23,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -146,7 +150,7 @@ fun BremLiteStartScreen(
     var previewNotice by rememberSaveable { mutableStateOf("") }
     val sw = language == "sw"
 
-    Column(Modifier.fillMaxSize().background(Color(0xFF070F25))) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFE9EDF2))) {
         Row(
             Modifier.fillMaxWidth().background(Color(0xFF070F25)).padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -182,11 +186,19 @@ fun BremLiteStartScreen(
                         fontWeight = FontWeight.Bold
                     )
                 }
+                Box(
+                    Modifier.size(44.dp)
+                        .background(Color(0xFF15336F), CircleShape)
+                        .border(1.5.dp, Color(0xFFD4AF37), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("♙", color = Color(0xFFD4AF37), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
-            Text(if (sw) "Dashibodi ya mtoa huduma" else "Service provider dashboard", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(if (sw) "Simamia wateja, makubaliano na marejesho." else "Manage service agreements and repayments.", color = Color(0xFFA8B5D0), fontSize = 14.sp)
+            Text(if (sw) "Dashibodi ya mtoa huduma" else "Service provider dashboard", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Simamia wateja, makubaliano na marejesho." else "Manage service agreements and repayments.", color = Muted, fontSize = 14.sp)
             Spacer(Modifier.height(16.dp))
             LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
             Spacer(Modifier.height(14.dp))
@@ -241,6 +253,8 @@ private fun LenderHome(
     val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
     val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
     val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
+    val allRepayments by database.repaymentDao().observeAllRepayments().collectAsState(initial = emptyList())
+    var performancePeriod by rememberSaveable { mutableStateOf(PerformancePeriod.WEEK.name) }
     var showCustomerForm by rememberSaveable { mutableStateOf(false) }
     var confirmedTotals by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
     val acceptedLoans = loans.filter { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
@@ -412,7 +426,7 @@ private fun LenderHome(
             }
         }
 
-        Text(if (sw) "Muhtasari" else "Overview", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(if (sw) "Muhtasari" else "Overview", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val kpis = listOf(
                 Triple(if (sw) "Madeni yaliyobaki" else "Outstanding debt", money(outstanding), "▣"),
@@ -436,7 +450,21 @@ private fun LenderHome(
             }
         }
 
-        Text(if (sw) "Huduma za Haraka" else "Quick actions", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        PerformanceGraphCard(
+            sw = sw,
+            selectedPeriod = performancePeriod,
+            points = remember(loans, allRepayments, performancePeriod, sw) {
+                buildPerformancePoints(
+                    loans.filter { it.acceptanceStatus == "ACCEPTED" },
+                    allRepayments,
+                    PerformancePeriod.valueOf(performancePeriod),
+                    sw
+                )
+            },
+            onPeriodChange = { performancePeriod = it.name }
+        )
+
+        Text(if (sw) "Huduma za Haraka" else "Quick actions", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 Triple(if (sw) "Toa Mkopo" else "New loan", "＋", LenderPage.NEW_LOAN.name),
@@ -506,6 +534,215 @@ private fun LenderHome(
                 color = gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+
+private enum class PerformancePeriod { DAY, WEEK, MONTH, YEAR }
+
+private data class PerformancePoint(
+    val label: String,
+    val loans: Long,
+    val repayments: Long
+)
+
+private fun buildPerformancePoints(
+    acceptedLoans: List<com.brem.lite.data.local.LoanEntity>,
+    allRepayments: List<com.brem.lite.data.local.RepaymentEntity>,
+    period: PerformancePeriod,
+    sw: Boolean
+): List<PerformancePoint> {
+    val now = java.util.Calendar.getInstance()
+    val start = (now.clone() as java.util.Calendar).apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0)
+        set(java.util.Calendar.MINUTE, 0)
+        set(java.util.Calendar.SECOND, 0)
+        set(java.util.Calendar.MILLISECOND, 0)
+        when (period) {
+            PerformancePeriod.DAY -> Unit
+            PerformancePeriod.WEEK -> {
+                setFirstDayOfWeek(java.util.Calendar.MONDAY)
+                val offset = (get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+                add(java.util.Calendar.DAY_OF_MONTH, -offset)
+            }
+            PerformancePeriod.MONTH -> set(java.util.Calendar.DAY_OF_MONTH, 1)
+            PerformancePeriod.YEAR -> {
+                set(java.util.Calendar.MONTH, java.util.Calendar.JANUARY)
+                set(java.util.Calendar.DAY_OF_MONTH, 1)
+            }
+        }
+    }
+    val labels = when (period) {
+        PerformancePeriod.DAY -> listOf("00", "04", "08", "12", "16", "20")
+        PerformancePeriod.WEEK -> if (sw) listOf("Jtatu", "Jnne", "Jtano", "Alh", "Ijum", "Jmosi", "Jpili")
+            else listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        PerformancePeriod.MONTH -> if (sw) listOf("Wiki 1", "Wiki 2", "Wiki 3", "Wiki 4", "Wiki 5")
+            else listOf("Week 1", "Week 2", "Week 3", "Week 4", "Week 5")
+        PerformancePeriod.YEAR -> if (sw) listOf("Jan", "Feb", "Mac", "Apr", "Mei", "Jun", "Jul", "Ago", "Sep", "Okt", "Nov", "Des")
+            else listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    }
+    val loanValues = LongArray(labels.size)
+    val repaymentValues = LongArray(labels.size)
+    val acceptedIds = acceptedLoans.map { it.id }.toSet()
+    val end = (start.clone() as java.util.Calendar).apply {
+        when (period) {
+            PerformancePeriod.DAY -> add(java.util.Calendar.DAY_OF_MONTH, 1)
+            PerformancePeriod.WEEK -> add(java.util.Calendar.DAY_OF_MONTH, 7)
+            PerformancePeriod.MONTH -> add(java.util.Calendar.MONTH, 1)
+            PerformancePeriod.YEAR -> add(java.util.Calendar.YEAR, 1)
+        }
+    }.timeInMillis
+    val startMillis = start.timeInMillis
+
+    fun bucket(timestamp: Long): Int? {
+        if (timestamp < startMillis || timestamp >= end) return null
+        val date = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
+        return when (period) {
+            PerformancePeriod.DAY -> (date.get(java.util.Calendar.HOUR_OF_DAY) / 4).coerceIn(0, 5)
+            PerformancePeriod.WEEK -> (date.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+            PerformancePeriod.MONTH -> ((date.get(java.util.Calendar.DAY_OF_MONTH) - 1) / 7).coerceIn(0, 4)
+            PerformancePeriod.YEAR -> date.get(java.util.Calendar.MONTH)
+        }
+    }
+
+    acceptedLoans.forEach { loan ->
+        bucket(loan.issuedAt)?.let { loanValues[it] += loan.principalMinor }
+    }
+    allRepayments.asSequence()
+        .filter { it.status == "CONFIRMED" && it.loanId in acceptedIds }
+        .forEach { repayment ->
+            bucket(repayment.paidAt)?.let { repaymentValues[it] += repayment.amountMinor }
+        }
+    return labels.indices.map { index ->
+        PerformancePoint(labels[index], loanValues[index], repaymentValues[index])
+    }
+}
+
+@Composable
+private fun PerformanceGraphCard(
+    sw: Boolean,
+    selectedPeriod: String,
+    points: List<PerformancePoint>,
+    onPeriodChange: (PerformancePeriod) -> Unit
+) {
+    val periods = listOf(
+        PerformancePeriod.DAY to if (sw) "Siku" else "Day",
+        PerformancePeriod.WEEK to if (sw) "Wiki" else "Week",
+        PerformancePeriod.MONTH to if (sw) "Mwezi" else "Month",
+        PerformancePeriod.YEAR to if (sw) "Mwaka" else "Year"
+    )
+    val totalLoans = points.sumOf { it.loans }
+    val totalRepayments = points.sumOf { it.repayments }
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (sw) "Mwenendo wa fedha" else "Financial performance", color = Color(0xFF10243A), fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Mikopo na marejesho" else "Loans and repayments", color = Color(0xFF687789), fontSize = 11.sp)
+                }
+                Text("LIVE", color = Color(0xFF0E8A50), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                periods.forEach { (period, label) ->
+                    FilterChip(
+                        selected = selectedPeriod == period.name,
+                        onClick = { onPeriodChange(period) },
+                        label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                        modifier = Modifier.weight(1f),
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Color(0xFFE7F0FF),
+                            selectedLabelColor = Color(0xFF0A2558),
+                            labelColor = Color(0xFF526174)
+                        )
+                    )
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(9.dp).background(Color(0xFF2563EB), CircleShape))
+                    Text(if (sw) "Mikopo" else "Loans issued", color = Color(0xFF526174), fontSize = 10.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Box(Modifier.size(9.dp).background(Color(0xFF0E9F6E), CircleShape))
+                    Text(if (sw) "Marejesho" else "Confirmed repayments", color = Color(0xFF526174), fontSize = 10.sp)
+                }
+            }
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(154.dp)) {
+                val left = 5f
+                val right = size.width - 5f
+                val top = 8f
+                val bottom = size.height - 8f
+                val chartHeight = bottom - top
+                val maxValue = (points.maxOfOrNull { maxOf(it.loans, it.repayments) } ?: 0L)
+                    .toFloat().coerceAtLeast(1f)
+                for (line in 0..4) {
+                    val y = top + chartHeight * line / 4f
+                    drawLine(
+                        color = Color(0xFFE8EDF3),
+                        start = Offset(left, y),
+                        end = Offset(right, y),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+                fun drawSeries(values: List<Long>, color: Color) {
+                    if (values.isEmpty()) return
+                    val path = Path()
+                    val dx = if (values.size <= 1) 0f else (right - left) / (values.size - 1)
+                    values.forEachIndexed { index, value ->
+                        val x = left + dx * index
+                        val y = bottom - (value.toFloat() / maxValue) * chartHeight
+                        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                    }
+                    drawPath(
+                        path = path,
+                        color = color,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 3.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                            join = androidx.compose.ui.graphics.StrokeJoin.Round
+                        )
+                    )
+                    values.forEachIndexed { index, value ->
+                        val x = left + dx * index
+                        val y = bottom - (value.toFloat() / maxValue) * chartHeight
+                        drawCircle(color = Color.White, radius = 5.dp.toPx(), center = Offset(x, y))
+                        drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x, y))
+                    }
+                }
+                drawSeries(points.map { it.loans }, Color(0xFF2563EB))
+                drawSeries(points.map { it.repayments }, Color(0xFF0E9F6E))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                points.forEach { point ->
+                    Text(point.label, color = Color(0xFF687789), fontSize = if (points.size > 7) 8.sp else 9.sp, maxLines = 1)
+                }
+            }
+            HorizontalDivider(color = Color(0xFFE8EDF3))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (sw) "Mikopo iliyotolewa" else "Loans issued", color = Color(0xFF687789), fontSize = 10.sp)
+                    Text("TSh " + "%,d".format(totalLoans), color = Color(0xFF2563EB), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.End) {
+                    Text(if (sw) "Marejesho yaliyothibitishwa" else "Confirmed repayments", color = Color(0xFF687789), fontSize = 10.sp)
+                    Text("TSh " + "%,d".format(totalRepayments), color = Color(0xFF0E9F6E), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Text(
+                if (sw) "Takwimu za kipindi hiki. Malipo yanayosubiri au yaliyokataliwa hayahesabiwi."
+                else "Selected period totals. Pending and declined reports are excluded.",
+                color = Color(0xFF7B8794),
+                fontSize = 9.sp
+            )
+        }
     }
 }
 

@@ -271,7 +271,7 @@ class BremCloudClient(context: Context) {
     suspend fun lenderPendingRepaymentReports(): JSONArray {
         val session = requireSession()
         return requestArray(
-            "/rest/v1/brem_repayment_reports?select=id,loan_id,customer_id,amount_minor,reported_paid_at,payment_method,transaction_reference,note,status,submitted_at&status=eq.PENDING&order=submitted_at.asc",
+            "/rest/v1/brem_repayment_reports?select=id,loan_id,customer_id,amount_minor,reported_paid_at,payment_method,transaction_reference,note,status,submitted_at&status=eq.PENDING&order=submitted_at.asc,id.asc",
             session.accessToken
         )
     }
@@ -279,7 +279,7 @@ class BremCloudClient(context: Context) {
     suspend fun repaymentHistoryForLoan(loanId: String): JSONArray {
         val session = requireSession()
         return requestArray(
-            "/rest/v1/brem_repayment_reports?select=id,loan_id,customer_id,amount_minor,reported_paid_at,payment_method,transaction_reference,note,status,submitted_at,reviewed_at,reviewer_note&loan_id=eq.$loanId&order=reported_paid_at.desc",
+            "/rest/v1/brem_repayment_reports?select=id,loan_id,customer_id,amount_minor,reported_paid_at,payment_method,transaction_reference,note,status,submitted_at,reviewed_at,reviewer_note&loan_id=eq.$loanId&order=reported_paid_at.desc,id.desc",
             session.accessToken
         )
     }
@@ -296,7 +296,7 @@ class BremCloudClient(context: Context) {
     suspend fun customerLoanOffers(customerId: String): JSONArray {
         val session = requireSession()
         return requestArray(
-            "/rest/v1/brem_loan_offers?select=id,status,terms_snapshot,terms_hash,created_at,responded_at&customer_id=eq.$customerId&order=created_at.desc",
+            "/rest/v1/brem_loan_offers?select=id,status,terms_snapshot,terms_hash,created_at,responded_at&customer_id=eq.$customerId&order=created_at.desc,id.desc",
             session.accessToken
         )
     }
@@ -312,7 +312,7 @@ class BremCloudClient(context: Context) {
     suspend fun lenderCustomers(): JSONArray {
         val session = requireSession()
         return requestArray(
-            "/rest/v1/brem_customers?select=id,customer_code,full_name,phone,created_at&order=created_at.desc",
+            "/rest/v1/brem_customers?select=id,customer_code,full_name,phone,created_at&order=created_at.desc,id.desc",
             session.accessToken
         )
     }
@@ -320,7 +320,7 @@ class BremCloudClient(context: Context) {
     suspend fun lenderLoanOffers(): JSONArray {
         val session = requireSession()
         return requestArray(
-            "/rest/v1/brem_loan_offers?select=id,customer_id,status,terms_snapshot,created_at,responded_at,customer_response_note&order=created_at.desc",
+            "/rest/v1/brem_loan_offers?select=id,customer_id,status,terms_snapshot,created_at,responded_at,customer_response_note&order=created_at.desc,id.desc",
             session.accessToken
         )
     }

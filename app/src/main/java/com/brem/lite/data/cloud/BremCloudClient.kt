@@ -263,7 +263,7 @@ class BremCloudClient(context: Context) {
     suspend fun lenderRepaymentReports(): JSONArray {
         val session = requireSession()
         return requestArray(
-            "/rest/v1/brem_repayment_reports?select=id,loan_id,customer_id,amount_minor,reported_paid_at,payment_method,transaction_reference,note,status,submitted_at,reviewed_at,reviewer_note&order=reported_paid_at.desc",
+            "/rest/v1/brem_repayment_reports?select=id,loan_id,customer_id,amount_minor,reported_paid_at,payment_method,transaction_reference,note,status,submitted_at,reviewed_at,reviewer_note&order=reported_paid_at.desc,id.desc",
             session.accessToken
         )
     }
@@ -421,25 +421,53 @@ class BremCloudClient(context: Context) {
     }
 
 
+    /**
+     * Reads a PostgREST array in bounded pages. The server's configured row cap can
+     * be lower than the requested range, so use Content-Range when available and
+     * keep requesting while a full page is returned.
+     */
     private suspend fun requestArray(path: String, accessToken: String): JSONArray = withContext(Dispatchers.IO) {
         requireConfigured()
-        val request = Request.Builder()
-            .url(baseUrl + path)
-            .header("apikey", publishableKey)
-            .header("Authorization", "Bearer $accessToken")
-            .header("Accept", "application/json")
-            .get()
-            .build()
-        http.newCall(request).execute().use { response ->
-            val raw = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
-                val message = parsed.optString("message").ifBlank { parsed.optString("error") }
-                    .ifBlank { "Imeshindikana kupata taarifa za akaunti." }
-                throw BremCloudException(message, response.code)
+        val combined = JSONArray()
+        val pageSize = 500
+        var offset = 0
+        var expectedTotal: Int? = null
+
+        while (expectedTotal == null || offset < expectedTotal) {
+            val request = Request.Builder()
+                .url(baseUrl + path)
+                .header("apikey", publishableKey)
+                .header("Authorization", "Bearer $accessToken")
+                .header("Accept", "application/json")
+                .header("Range-Unit", "items")
+                .header("Range", "$offset-${offset + pageSize - 1}")
+                .get()
+                .build()
+
+            val page = http.newCall(request).execute().use { response ->
+                val raw = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    val parsed = runCatching { JSONObject(raw) }.getOrElse { JSONObject() }
+                    val message = parsed.optString("message").ifBlank { parsed.optString("error") }
+                        .ifBlank { "Imeshindikana kupata taarifa za akaunti." }
+                    throw BremCloudException(message, response.code)
+                }
+                val total = response.header("Content-Range")
+                    ?.substringAfterLast('/')
+                    ?.toIntOrNull()
+                if (total != null) expectedTotal = total
+                JSONArray(raw)
             }
-            JSONArray(raw)
+
+            for (index in 0 until page.length()) {
+                combined.put(page.get(index))
+            }
+
+            if (page.length() == 0) break
+            offset += page.length()
+            if (expectedTotal == null && page.length() < pageSize) break
         }
+        combined
     }
 
     private fun saveSessionIfPresent(result: JSONObject) {

@@ -66,6 +66,27 @@ private val CloudNavy = androidx.compose.ui.graphics.Color(0xFF0A2558)
 private val CloudMuted = androidx.compose.ui.graphics.Color(0xFF687789)
 
 @Composable
+private fun GoogleMarkIcon() {
+    Canvas(Modifier.width(22.dp).height(22.dp)) {
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = size.minDimension * 0.19f)
+        val inset = stroke.width / 2f
+        val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke.width, size.height - stroke.width)
+        val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+        drawArc(androidx.compose.ui.graphics.Color(0xFF4285F4), -42f, 82f, false, topLeft, arcSize, style = stroke)
+        drawArc(androidx.compose.ui.graphics.Color(0xFFEA4335), 42f, 88f, false, topLeft, arcSize, style = stroke)
+        drawArc(androidx.compose.ui.graphics.Color(0xFFFBBC05), 132f, 88f, false, topLeft, arcSize, style = stroke)
+        drawArc(androidx.compose.ui.graphics.Color(0xFF34A853), 222f, 82f, false, topLeft, arcSize, style = stroke)
+        drawLine(
+            color = androidx.compose.ui.graphics.Color(0xFF4285F4),
+            start = androidx.compose.ui.geometry.Offset(size.width * 0.52f, size.height * 0.52f),
+            end = androidx.compose.ui.geometry.Offset(size.width * 0.98f, size.height * 0.52f),
+            strokeWidth = stroke.width,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round
+        )
+    }
+}
+
+@Composable
 fun BremCloudGate(
     client: BremCloudClient,
     inviteToken: String?,
@@ -174,7 +195,18 @@ fun BremCloudGate(
                     }, colors = ButtonDefaults.buttonColors(containerColor = CloudNavy, contentColor = white), border = BorderStroke(2.dp, gold), shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)) {
                         Text(if (busy) { if (sw) "Tafadhali subiri..." else "Please wait..." } else if (role == "LENDER" && createLender) { if (sw) "Fungua Akaunti" else "Create Account" } else if (sw) "Ingia" else "Sign In", fontWeight = FontWeight.Bold, fontSize = 18.sp)
                     }
-                    if (role == "LENDER" && !createLender) OutlinedButton(onClick = onGoogleSignIn, enabled = !busy, modifier = Modifier.fillMaxWidth().height(46.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = CloudNavy)) { Text(if (sw) "G  Endelea kwa Google / Gmail" else "G  Continue with Google / Gmail", fontWeight = FontWeight.SemiBold) }
+                    if (role == "LENDER" && !createLender) OutlinedButton(
+                        onClick = onGoogleSignIn,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CloudNavy)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            GoogleMarkIcon()
+                            Text(if (sw) "Endelea kwa Google / Gmail" else "Continue with Google / Gmail", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
                     if (role == "LENDER") {
                         OutlinedButton(onClick = { createLender = !createLender; message = "" }, modifier = Modifier.fillMaxWidth().height(48.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp), border = BorderStroke(1.5.dp, CloudGreen), colors = ButtonDefaults.outlinedButtonColors(contentColor = CloudGreen)) { Text(if (createLender) { if (sw) "Nina akaunti tayari — Ingia" else "I already have an account — Sign in" } else { if (sw) "Sina akaunti — Jisajili" else "I do not have an account — Register" }, fontWeight = FontWeight.Bold) }
                         OutlinedButton(onClick = onContinueOffline, modifier = Modifier.fillMaxWidth().height(52.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(15.dp), border = BorderStroke(1.5.dp, CloudNavy), colors = ButtonDefaults.outlinedButtonColors(contentColor = CloudNavy)) { Text(if (sw) "Endelea bila mtandao (tumia taarifa za simu hii)" else "Continue offline (use data on this phone)", fontWeight = FontWeight.SemiBold) }

@@ -16,7 +16,8 @@ class BremLiteApplication : Application() {
                 BremDatabase.MIGRATION_2_3,
                 BremDatabase.MIGRATION_3_4,
                 BremDatabase.MIGRATION_4_5,
-                BremDatabase.MIGRATION_5_6
+                BremDatabase.MIGRATION_5_6,
+                BremDatabase.MIGRATION_6_7
             )
             .build()
     }

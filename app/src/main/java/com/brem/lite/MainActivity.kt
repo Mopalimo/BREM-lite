@@ -20,11 +20,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.TrendingUp
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
@@ -152,7 +160,7 @@ fun BremLiteStartScreen(
     var previewNotice by rememberSaveable { mutableStateOf("") }
     val sw = language == "sw"
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFE9EDF2))) {
+    Column(Modifier.fillMaxSize().background(if (lenderPage == LenderPage.HOME.name && customerPage == CustomerPage.HOME.name) Color(0xFF0A0F1C) else Color(0xFFE9EDF2))) {
         Row(
             Modifier.fillMaxWidth().background(Color(0xFF070F25)).padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -198,9 +206,9 @@ fun BremLiteStartScreen(
                 }
             }
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
-            Text(if (sw) "Dashibodi ya mtoa huduma" else "Service provider dashboard", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(if (sw) "Simamia wateja, makubaliano na marejesho." else "Manage service agreements and repayments.", color = Muted, fontSize = 14.sp)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 48.dp)) {
+            Text(if (sw) "Dashibodi ya mtoa huduma" else "Service provider dashboard", color = if (lenderPage == LenderPage.HOME.name) Color(0xFFF1F5F9) else Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Simamia wateja, makubaliano na marejesho." else "Manage service agreements and repayments.", color = if (lenderPage == LenderPage.HOME.name) Color(0xFF94A3B8) else Muted, fontSize = 13.sp)
             Spacer(Modifier.height(16.dp))
             LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
             Spacer(Modifier.height(14.dp))
@@ -218,8 +226,11 @@ fun BremLiteStartScreen(
                 NoticeCard(previewNotice)
             }
             Spacer(Modifier.height(20.dp))
-            Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
-            if (onSignOut != null) TextButton(onClick = onSignOut) { Text(if (sw) "Toka kwenye akaunti" else "Sign out", color = Emerald) }
+            Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Color(0xFF64748B), fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp)
+            if (onSignOut != null) {
+                TextButton(onClick = onSignOut, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (sw) "Toka kwenye akaunti" else "Sign out", color = Color(0xFFF87171), fontSize = 14.sp) }
+                Spacer(Modifier.height(32.dp))
+            }
         }
     }
 }
@@ -276,10 +287,13 @@ private fun LenderHome(
                 loan.termValue, LoanTermUnit.valueOf(loan.termUnit)).totalPayable - loan.principalMinor).coerceAtLeast(0L)
         }.getOrDefault(0L)
     }
-    val panel = Color(0xFF111E3C)
-    val muted = Color(0xFFA8B5D0)
-    val green = Color(0xFF12C46A)
-    val gold = Color(0xFFD4AF37)
+    val panel = Color(0xFF121A2B)
+    val muted = Color(0xFF94A3B8)
+    val mainText = Color(0xFFF1F5F9)
+    val border = Color(0xFF1F2D47)
+    val green = Color(0xFF10B981)
+    val gold = Color(0xFFF5B731)
+    val amber = Color(0xFFF59E0B)
     fun money(value: Long) = "TSh " + "%,d".format(value)
 
     LaunchedEffect(loans, customers, pendingPayments) {
@@ -413,38 +427,52 @@ private fun LenderHome(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Card(
-            Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF15336F))
+            Modifier.fillMaxWidth().background(Brush.horizontalGradient(listOf(Color(0xFF14244B), Color(0xFF0E1A36))), RoundedCornerShape(16.dp)),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2B416B))
         ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (sw) "Salio la kukusanya" else "Outstanding collection", color = Color(0xFFD2DDF1), fontSize = 14.sp)
-                Text(money(outstanding), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (sw) "Salio la kukusanya" else "Outstanding collection", color = Color(0xFFE2E8F0), fontSize = 14.sp)
+                Text(money(outstanding), color = if (outstanding == 0L) Color(0xFF94A3B8) else Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
                 HorizontalDivider(color = Color(0xFF38517D))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (sw) "Mikopo hai: $activeLoans" else "Active loans: $activeLoans", color = Color(0xFFD2DDF1), fontSize = 12.sp)
-                    Text(if (sw) "Ofa: $waitingOffers" else "Offers: $waitingOffers", color = Color(0xFFD2DDF1), fontSize = 12.sp)
+                    Text(if (sw) "Mikopo hai: $activeLoans" else "Active loans: $activeLoans", color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                    Text(if (sw) "Ofa: $waitingOffers" else "Offers: $waitingOffers", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                 }
             }
         }
 
-        Text(if (sw) "Muhtasari" else "Overview", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(if (sw) "Muhtasari" else "Overview", color = mainText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             val kpis = listOf(
-                Triple(if (sw) "Madeni yaliyobaki" else "Outstanding debt", money(outstanding), "▣"),
-                Triple(if (sw) "Marejesho" else "Repayments", money(totalRepayments), "↙"),
-                Triple(if (sw) "Riba ya mikopo" else "Loan interest", money(interestTotal), "↗"),
-                Triple(if (sw) "Wateja" else "Customers", customers.size.toString(), "♙")
+                Triple(if (sw) "Madeni yaliyobaki" else "Outstanding debt", money(outstanding), 0),
+                Triple(if (sw) "Marejesho" else "Repayments", money(totalRepayments), 1),
+                Triple(if (sw) "Riba ya mikopo" else "Loan interest", money(interestTotal), 2),
+                Triple(if (sw) "Wateja" else "Customers", customers.size.toString(), 3)
             )
             kpis.chunked(2).forEach { pair ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     pair.forEach { item ->
-                        Card(Modifier.weight(1f), shape = RoundedCornerShape(17.dp),
-                            colors = CardDefaults.cardColors(containerColor = panel)) {
-                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                                Text(item.third, color = green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                                Text(item.first, color = muted, fontSize = 11.sp)
-                                Text(item.second, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        val iconTint = when (item.third) { 0 -> amber; 1 -> green; 2 -> gold; else -> Color(0xFF60A5FA) }
+                        Card(Modifier.weight(1f), shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = panel),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, border)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(
+                                    imageVector = when (item.third) {
+                                        0 -> Icons.Filled.AccountBalanceWallet
+                                        1 -> Icons.Filled.ArrowDownward
+                                        2 -> Icons.Filled.TrendingUp
+                                        else -> Icons.Filled.Person
+                                    },
+                                    contentDescription = item.first,
+                                    tint = iconTint,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Text(item.first, color = muted, fontSize = 12.sp, maxLines = 2)
+                                Text(item.second, color = if (item.second.endsWith("0") || item.second == "0") Color(0xFF64748B) else mainText,
+                                    fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                             }
                         }
                     }
@@ -466,23 +494,25 @@ private fun LenderHome(
             onPeriodChange = { performancePeriod = it.name }
         )
 
-        Text(if (sw) "Huduma za Haraka" else "Quick actions", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (sw) "Huduma za Haraka" else "Quick actions", color = mainText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             listOf(
-                Triple(if (sw) "Toa Mkopo" else "New loan", "＋", LenderPage.NEW_LOAN.name),
-                Triple(if (sw) "Pokea Malipo" else "Payment", "↙", LenderPage.RECORD_PAYMENT.name),
-                Triple(if (sw) "Ripoti" else "Reports", "▤", LenderPage.PAYMENT_REVIEW.name)
-            ).forEach { item ->
+                Triple(if (sw) "Toa Mkopo" else "Issue loan", Icons.Filled.Payments, LenderPage.NEW_LOAN.name),
+                Triple(if (sw) "Pokea Malipo" else "Payments", Icons.Filled.ArrowDownward, LenderPage.RECORD_PAYMENT.name),
+                Triple(if (sw) "Ripoti" else "Reports", Icons.Filled.Assessment, LenderPage.PAYMENT_REVIEW.name)
+            ).forEachIndexed { index, item ->
+                val actionColor = when (index) { 0 -> Color(0xFF2563EB); 1 -> green; else -> gold }
                 Card(
                     onClick = { onNavigate(item.third) },
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(17.dp),
-                    colors = CardDefaults.cardColors(containerColor = panel)
+                    modifier = Modifier.weight(1f).heightIn(min = 88.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = panel),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, border)
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 5.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(item.second, color = green, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Text(item.first, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Column(Modifier.fillMaxWidth().heightIn(min = 88.dp).padding(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(item.second, contentDescription = item.first, tint = actionColor, modifier = Modifier.size(24.dp))
+                        Text(item.first, color = mainText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
                     }
                 }
             }
@@ -493,32 +523,36 @@ private fun LenderHome(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = panel),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF24543F))
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF1F5B49))
         ) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(13.dp)) {
                 Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF073A2B))) {
-                    Text("♙+", Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = green, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Filled.PersonAdd, contentDescription = if (sw) "Sajili mteja" else "Register customer", tint = green, modifier = Modifier.padding(12.dp).size(26.dp))
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (sw) "Sajili Mteja Mpya" else "Register New Customer", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Sajili Mteja Mpya" else "Register New Customer", color = mainText, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(if (sw) "Ongeza mteja na umfungulie akaunti" else "Add a customer and create their account", color = muted, fontSize = 12.sp)
                 }
-                Text("›", color = green, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Filled.PersonAdd, contentDescription = null, tint = green, modifier = Modifier.size(22.dp))
             }
         }
         if (showCustomerForm) {
             CustomerRecordsPanel(database, sw, cloudClient)
         }
 
-        Text(if (sw) "Mikopo ya karibuni" else "Recent loans", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = panel)) {
+        Text(if (sw) "Mikopo ya karibuni" else "Recent loans", color = mainText, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = panel),
+            border = androidx.compose.foundation.BorderStroke(1.dp, border)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (loans.isEmpty()) {
                     Text("—", color = muted, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Text(if (sw) "Hakuna mikopo bado" else "No loans yet", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    Text(if (sw) "Mikopo utakayoitoa itaonekana hapa." else "Loans you issue will appear here.", color = muted, fontSize = 12.sp)
+                    Text(if (sw) "Mikopo utakayoitoa itaonekana hapa." else "Loans you issue will appear here.", color = muted, fontSize = 13.sp)
+                    Button(onClick = { onNavigate(LenderPage.NEW_LOAN.name) }, modifier = Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)), shape = RoundedCornerShape(12.dp)) {
+                        Text(if (sw) "+ Toa Mkopo wa Kwanza" else "+ Issue First Loan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    }
                 } else {
                     loans.take(5).forEach { loan ->
                         val customer = customers.firstOrNull { it.id == loan.customerId }
@@ -535,7 +569,6 @@ private fun LenderHome(
             Text(if (sw) "Malipo yanayosubiri uhakiki: ${pendingPayments.size}" else "Payments awaiting review: ${pendingPayments.size}",
                 color = gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = muted, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 

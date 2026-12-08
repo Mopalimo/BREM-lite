@@ -11,7 +11,6 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.brem.lite.BremLiteApplication
 import com.brem.lite.data.local.RepaymentOutboxEntity
-import com.brem.lite.data.cloud.syncCloudRepaymentReports
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -83,13 +82,34 @@ class RepaymentOutboxWorker(
                 if (!permanentClientError) return Result.retry()
             }
         }
-        try {
-            syncCloudRepaymentReports(database, client)
+
+        // Repayment reports are shared across the lender/customer workflow, but the
+        // local Room reconciliation endpoint is lender-scoped. Calling it from a
+        // customer session returns an authorization error and would retry forever
+        // even after every customer outbox item had been uploaded successfully.
+        val role = try {
+            val metadata = client.currentUser().optJSONObject("app_metadata")
+            metadata?.optString("brem_role").orEmpty()
         } catch (error: Exception) {
             if (error is CancellationException) throw error
-            // Do not report success while cloud-to-local reconciliation is incomplete.
-            // WorkManager applies the configured exponential backoff before retrying.
             return Result.retry()
+        }
+
+        when (role) {
+            "lender" -> {
+                try {
+                    syncCloudRepaymentReports(database, client)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    // Do not report success while lender cloud-to-local reconciliation is incomplete.
+                    return Result.retry()
+                }
+            }
+            "customer" -> {
+                // Customer screens read their own reports from Supabase directly.
+                // Their successful outbox uploads do not need lender-side Room reconciliation.
+            }
+            else -> return Result.retry()
         }
         return Result.success()
     }

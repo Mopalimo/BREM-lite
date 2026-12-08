@@ -71,7 +71,7 @@ begin
        or v_existing.transaction_reference is distinct from v_reference
        or v_existing.note is distinct from v_note
        or v_existing.status <> 'CONFIRMED'
-       or v_existing.reviewer_user_id <> p_lender_user_id then
+       or v_existing.reviewer_user_id is distinct from p_lender_user_id then
       raise exception 'Idempotency key was already used for a different repayment.' using errcode = '22023';
     end if;
     return jsonb_build_object(

@@ -34,6 +34,8 @@ import com.brem.lite.data.cloud.BremCloudException
 import com.brem.lite.data.cloud.RepaymentOutboxScheduler
 import com.brem.lite.data.cloud.RepaymentOutboxWorker
 import com.brem.lite.data.local.RepaymentOutboxEntity
+import com.brem.lite.data.local.BremDatabase
+import com.brem.lite.data.cloud.syncCloudRepaymentReports
 import com.brem.lite.data.local.LoanInterestCalculator
 import com.brem.lite.data.local.LoanTermUnit
 import kotlinx.coroutines.launch
@@ -314,7 +316,7 @@ fun BremCustomerRepaymentPanel(
 }
 
 @Composable
-fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
+fun BremCloudLenderRepaymentPanel(database: BremDatabase, client: BremCloudClient?) {
     val context = LocalContext.current
     if (client == null) {
         Text("Unganisha BREM Cloud ili kusawazisha marejesho.")
@@ -342,6 +344,7 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
         try {
             offers = client.lenderLoanOffers().toObjectList()
             pending = client.lenderPendingRepaymentReports().toObjectList()
+            syncCloudRepaymentReports(database, client)
             if (offers.none { it.optString("id") == selectedLoan }) {
                 selectedLoan = offers.firstOrNull { it.optString("status") == "ACCEPTED" }?.optString("id").orEmpty()
             }

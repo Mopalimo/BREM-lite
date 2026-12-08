@@ -80,7 +80,13 @@ class RepaymentOutboxWorker(
                 if (!permanentClientError) return Result.retry()
             }
         }
-        runCatching { syncCloudRepaymentReports(database, client) }
+        try {
+            syncCloudRepaymentReports(database, client)
+        } catch (_: Exception) {
+            // Do not report success while cloud-to-local reconciliation is incomplete.
+            // WorkManager applies the configured exponential backoff before retrying.
+            return Result.retry()
+        }
         return Result.success()
     }
 

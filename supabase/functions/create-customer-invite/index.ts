@@ -62,10 +62,11 @@ Deno.serve(async (req) => {
     customer = createdCustomer;
   } else {
     // Re-sending an invite invalidates any older pending link for this customer.
-    await admin.from("brem_customer_invites")
+    const { error: revokeError } = await admin.from("brem_customer_invites")
       .update({ status: "REVOKED" })
       .eq("customer_id", customer.id)
       .eq("status", "PENDING");
+    if (revokeError) return json(500, { error: "Could not safely revoke the previous invitation. Please retry." });
   }
 
   const { error: inviteError } = await admin.from("brem_customer_invites").insert({

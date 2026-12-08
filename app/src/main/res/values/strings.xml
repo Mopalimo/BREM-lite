@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome_logo_description">BREM Lite logo</string>
+    <string name="welcome_title">Karibu BREM Lite</string>
+    <string name="welcome_tagline">Chagua lugha yako / Choose your language</string>
+    <string name="language_swahili">Kiswahili</string>
+    <string name="language_english">English</string>
+    <string name="welcome_continue">Endelea / Continue</string>
+    <string name="app_version">BREM Lite v1.0</string>
+</resources>

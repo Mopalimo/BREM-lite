@@ -13,6 +13,7 @@ data class LoanOfferInput(
     val termUnit: LoanTermUnit,
     val disbursementMethod: PaymentMethod,
     val issuedAt: Long = System.currentTimeMillis(),
+    val dueAt: Long? = null,
     val notes: String = "",
     val serviceProviderPhone: String = ""
 )
@@ -34,7 +35,8 @@ class LoanWorkflow(
         require(input.monthlyInterestBasisPoints >= 0) { "Interest cannot be negative." }
         require(input.termValue in 1..1200) { "Loan duration must be between 1 and 1200 units." }
 
-        val dueAt = calculateDueDate(input.issuedAt, input.termValue, input.termUnit)
+        val dueAt = input.dueAt ?: calculateDueDate(input.issuedAt, input.termValue, input.termUnit)
+        require(dueAt > input.issuedAt) { "Due date must be after the issue date." }
         val months = when (input.termUnit) {
             LoanTermUnit.DAYS -> ((input.termValue + 29) / 30).coerceAtLeast(1)
             LoanTermUnit.WEEKS -> ((input.termValue * 7 + 29) / 30).coerceAtLeast(1)

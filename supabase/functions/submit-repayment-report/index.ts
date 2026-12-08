@@ -41,6 +41,9 @@ Deno.serve(async (req) => {
   if (method !== "CASH" && !reference) return json(400, { error: "A transaction reference is required for electronic payments." });
   const paidAt = body.reported_paid_at ? new Date(body.reported_paid_at) : new Date();
   if (!Number.isFinite(paidAt.getTime())) return json(400, { error: "Invalid payment date." });
+  if (paidAt.getTime() > Date.now() + 5 * 60 * 1000) {
+    return json(400, { error: "Payment date cannot be in the future." });
+  }
 
   const { data: customer, error: customerError } = await admin.from("brem_customers")
     .select("id").eq("auth_user_id", auth.user.id).maybeSingle();

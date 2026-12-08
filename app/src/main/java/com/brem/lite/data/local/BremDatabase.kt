@@ -15,8 +15,15 @@ interface CustomerDao {
     suspend fun findById(customerId: Long): CustomerEntity?
     @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
     suspend fun findByPhone(phone: String): CustomerEntity?
+    @Query("SELECT * FROM customers WHERE cloudCustomerId = :cloudId LIMIT 1")
+    suspend fun findByCloudCustomerId(cloudId: String): CustomerEntity?
     @Query("UPDATE customers SET cloudCustomerId = :cloudId, customerCode = :code WHERE id = :customerId")
     suspend fun updateCloudDetails(customerId: Long, cloudId: String, code: String): Int
+    @Query("""
+        UPDATE customers SET fullName = :fullName, phone = :phone, cloudCustomerId = :cloudId,
+        customerCode = :code, isActive = 1 WHERE id = :customerId
+    """)
+    suspend fun updateCloudCustomer(customerId: Long, fullName: String, phone: String, cloudId: String, code: String): Int
 }
 
 @Dao
@@ -58,6 +65,8 @@ interface LoanDao {
 
 @Dao
 interface RepaymentDao {
+    @Query("SELECT * FROM repayments ORDER BY paidAt DESC")
+    fun observeAllRepayments(): Flow<List<RepaymentEntity>>
     @Query("SELECT * FROM repayments WHERE loanId = :loanId ORDER BY submittedAt DESC")
     fun observeForLoan(loanId: Long): Flow<List<RepaymentEntity>>
     @Query("SELECT * FROM repayments WHERE status = 'PENDING' ORDER BY submittedAt ASC")
@@ -82,15 +91,31 @@ interface RepaymentDao {
     suspend fun decline(repaymentId: Long, reviewedAt: Long, reason: String): Int
 }
 
+@Dao
+interface RepaymentOutboxDao {
+    @Query("SELECT * FROM repayment_outbox WHERE state = 'PENDING' AND ownerUserId = :ownerUserId ORDER BY createdAt ASC")
+    suspend fun pendingForOwner(ownerUserId: String): List<RepaymentOutboxEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun enqueue(item: RepaymentOutboxEntity): Long
+
+    @Query("UPDATE repayment_outbox SET state = 'SYNCED', lastError = '' WHERE requestId = :requestId AND state = 'PENDING'")
+    suspend fun markSynced(requestId: String): Int
+
+    @Query("UPDATE repayment_outbox SET attempts = :attempts, lastError = :error, state = :state WHERE requestId = :requestId")
+    suspend fun recordAttempt(requestId: String, attempts: Int, error: String, state: String): Int
+}
+
 @Database(
-    entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class],
-    version = 5,
+    entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class, RepaymentOutboxEntity::class],
+    version = 6,
     exportSchema = true
 )
 abstract class BremDatabase : RoomDatabase() {
     abstract fun customerDao(): CustomerDao
     abstract fun loanDao(): LoanDao
     abstract fun repaymentDao(): RepaymentDao
+    abstract fun repaymentOutboxDao(): RepaymentOutboxDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -136,6 +161,25 @@ abstract class BremDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE loans ADD COLUMN cloudLoanId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_loans_cloudLoanId ON loans(cloudLoanId)")
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS repayment_outbox (
+                        requestId TEXT NOT NULL,
+                        operation TEXT NOT NULL,
+                        ownerUserId TEXT NOT NULL,
+                        payloadJson TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        attempts INTEGER NOT NULL,
+                        state TEXT NOT NULL,
+                        lastError TEXT NOT NULL,
+                        PRIMARY KEY(requestId)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_repayment_outbox_state_createdAt ON repayment_outbox(state, createdAt)")
             }
         }
     }

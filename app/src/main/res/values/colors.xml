@@ -3,4 +3,12 @@
     <color name="brem_brand_background">#FFFFFF</color>
     <color name="brem_brand_navy">#10243A</color>
     <color name="brem_brand_emerald">#159B70</color>
+    <color name="brem_welcome_top">#0B2A5B</color>
+    <color name="brem_welcome_bottom">#F4F6F8</color>
+    <color name="brem_gold">#C9A24B</color>
+    <color name="brem_green">#159E6E</color>
+    <color name="brem_green_dark">#0F7F58</color>
+    <color name="brem_text_navy">#0B1F3A</color>
+    <color name="brem_border_gray">#E5E7EB</color>
+    <color name="brem_disabled">#BFC5CC</color>
 </resources>

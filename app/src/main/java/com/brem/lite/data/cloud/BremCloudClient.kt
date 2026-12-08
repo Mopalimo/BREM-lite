@@ -293,6 +293,14 @@ class BremCloudClient(context: Context) {
         )
     }
 
+    suspend fun customerLoanRepaymentReports(loanId: String): JSONArray {
+        val session = requireSession()
+        return requestArray(
+            "/rest/v1/brem_repayment_reports?select=amount_minor,status&loan_id=eq.$loanId",
+            session.accessToken
+        )
+    }
+
     suspend fun lenderCustomers(): JSONArray {
         val session = requireSession()
         return requestArray(
@@ -317,6 +325,13 @@ class BremCloudClient(context: Context) {
         return request("GET", "/auth/v1/user", accessToken = session.accessToken)
     }
 
+    /** Reads the encrypted cached account ID without requiring a network refresh. */
+    fun cachedSessionUserId(): String? = vault.read()?.optString("user_id")?.takeIf { it.isNotBlank() }
+
+    /** Stable authenticated account ID used to scope device-local queued actions. */
+    suspend fun currentSessionUserId(): String = requireSession().userId
+
+
     suspend fun refreshSessionIfNeeded(): BremCloudSession? {
         val saved = vault.read() ?: return null
         val expiry = saved.optLong("expires_at", 0L)
@@ -333,9 +348,15 @@ class BremCloudClient(context: Context) {
                 body = JSONObject().put("refresh_token", refresh)
             )
             saveSession(refreshed)
-        } catch (_: Exception) {
-            vault.clear()
-            null
+        } catch (error: BremCloudException) {
+            // Only discard a refresh token when the server explicitly rejects it.
+            // Network/server failures must preserve the session for offline retry.
+            if (error.httpCode == 400 || error.httpCode == 401) {
+                vault.clear()
+                null
+            } else {
+                throw error
+            }
         }
     }
 

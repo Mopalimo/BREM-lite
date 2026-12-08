@@ -39,6 +39,9 @@ Deno.serve(async (req) => {
   if (!METHODS.includes(method)) return json(400, { error: "Invalid payment method." });
   const paidAt = body.paid_at ? new Date(body.paid_at) : new Date();
   if (!Number.isFinite(paidAt.getTime())) return json(400, { error: "Invalid payment date." });
+  if (paidAt.getTime() > Date.now() + 5 * 60 * 1000) {
+    return json(400, { error: "Payment date cannot be in the future." });
+  }
 
   const { data, error } = await admin.rpc("brem_record_lender_repayment", {
     p_loan_id: body.loan_id,

@@ -77,6 +77,10 @@ interface RepaymentDao {
     suspend fun confirmedTotal(loanId: Long): Long
     @Query("SELECT * FROM repayments WHERE id = :repaymentId LIMIT 1")
     suspend fun findById(repaymentId: Long): RepaymentEntity?
+    @Query("SELECT * FROM repayments WHERE cloudRepaymentId = :cloudId LIMIT 1")
+    suspend fun findByCloudRepaymentId(cloudId: String): RepaymentEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCloudRepayment(repayment: RepaymentEntity): Long
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(repayment: RepaymentEntity): Long
     @Query("""
@@ -108,7 +112,7 @@ interface RepaymentOutboxDao {
 
 @Database(
     entities = [CustomerEntity::class, LoanEntity::class, RepaymentEntity::class, RepaymentOutboxEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class BremDatabase : RoomDatabase() {
@@ -161,6 +165,13 @@ abstract class BremDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE loans ADD COLUMN cloudLoanId TEXT NOT NULL DEFAULT ''")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_loans_cloudLoanId ON loans(cloudLoanId)")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE repayments ADD COLUMN cloudRepaymentId TEXT DEFAULT NULL")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_repayments_cloudRepaymentId ON repayments(cloudRepaymentId)")
             }
         }
 

@@ -46,7 +46,7 @@ data class LoanEntity(
 @Entity(tableName = "repayments", foreignKeys = [ForeignKey(
     entity = LoanEntity::class, parentColumns = ["id"], childColumns = ["loanId"],
     onDelete = ForeignKey.RESTRICT
-)], indices = [Index("loanId"), Index("paidAt"), Index("status")])
+)], indices = [Index("loanId"), Index("paidAt"), Index("status"), Index(value = ["cloudRepaymentId"], unique = true)])
 data class RepaymentEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val loanId: Long,
@@ -60,7 +60,8 @@ data class RepaymentEntity(
     val evidencePath: String? = null,
     val evidenceMessage: String? = null,
     @ColumnInfo(defaultValue = "''") val reviewerNote: String = "",
-    val reviewedAt: Long? = null
+    val reviewedAt: Long? = null,
+    @ColumnInfo(defaultValue = "NULL") val cloudRepaymentId: String? = null
 )
 
 /**

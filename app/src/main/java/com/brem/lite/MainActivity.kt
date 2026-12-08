@@ -206,89 +206,19 @@ private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatab
     LaunchedEffect(cloudClient) {
         if (cloudClient != null) {
             runCatching {
-                // Pull lender-owned customer rows first so every cloud loan can map to a local Room customer.
-                val cloudCustomers = cloudClient.lenderCustomers()
-                for (index in 0 until cloudCustomers.length()) {
-                    val row = cloudCustomers.optJSONObject(index) ?: continue
-                    val cloudId = row.optString("id")
-                    val code = row.optString("customer_code")
-                    val name = row.optString("full_name")
-                    val phone = row.optString("phone")
-                    if (cloudId.isBlank() || name.isBlank() || phone.isBlank()) continue
-
-                    val existing = database.customerDao().findByCloudCustomerId(cloudId)
-                        ?: database.customerDao().findByPhone(phone)
-                    if (existing != null) {
-                        database.customerDao().syncCloudDetails(existing.id, cloudId, code, name)
-                    } else {
-                        database.customerDao().insertCloudCustomer(
-                            com.brem.lite.data.local.CustomerEntity(
-                                fullName = name,
-                                phone = phone,
-                                cloudCustomerId = cloudId,
-                                customerCode = code
-                            )
-                        )
-                    }
-                }
-
-                // Pull all offers, including pending ones, and upsert by the server-generated cloud ID.
                 val cloudOffers = cloudClient.lenderLoanOffers()
                 for (index in 0 until cloudOffers.length()) {
                     val offer = cloudOffers.optJSONObject(index) ?: continue
                     val cloudId = offer.optString("id")
-                    val cloudCustomerId = offer.optString("customer_id")
                     val status = offer.optString("status")
-                    if (cloudId.isBlank() || cloudCustomerId.isBlank()) continue
-                    val customer = database.customerDao().findByCloudCustomerId(cloudCustomerId) ?: continue
+                    if (cloudId.isBlank() || status !in listOf("ACCEPTED", "DECLINED")) continue
                     val respondedAt = offer.optString("responded_at").takeIf { it.isNotBlank() }
                         ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
-
-                    val existingLoan = database.loanDao().findByCloudLoanId(cloudId)
-                    if (existingLoan != null) {
-                        if (status in listOf("ACCEPTED", "DECLINED", "CANCELLED")) {
-                            database.loanDao().syncCloudResponse(
-                                cloudId,
-                                if (status == "CANCELLED") "DECLINED" else status,
-                                respondedAt,
-                                offer.optString("customer_response_note")
-                            )
-                        }
-                        continue
-                    }
-
-                    val terms = offer.optJSONObject("terms_snapshot") ?: org.json.JSONObject()
-                    val principal = terms.optLong("principal_minor", offer.optLong("principal_minor"))
-                    val termValue = terms.optInt("term_value", offer.optInt("term_value", 1)).coerceAtLeast(1)
-                    val termUnit = terms.optString("term_unit", offer.optString("term_unit", "MONTHS"))
-                    val issuedAt = terms.optString("issued_at").takeIf { it.isNotBlank() }
-                        ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
-                        ?: System.currentTimeMillis()
-                    val dueAt = terms.optString("due_at").takeIf { it.isNotBlank() }
-                        ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
-                    val localStatus = when (status) {
-                        "ACCEPTED" -> "ACCEPTED"
-                        "DECLINED", "CANCELLED" -> "DECLINED"
-                        else -> "PENDING_CUSTOMER"
-                    }
-                    database.loanDao().insertCloudLoan(
-                        com.brem.lite.data.local.LoanEntity(
-                            customerId = customer.id,
-                            principalMinor = principal,
-                            monthlyInterestBasisPoints = terms.optInt("monthly_interest_basis_points", offer.optInt("monthly_interest_basis_points")),
-                            issuedAt = issuedAt,
-                            termMonths = termValue,
-                            notes = terms.optString("notes", offer.optString("notes")),
-                            termValue = termValue,
-                            termUnit = termUnit,
-                            dueAt = dueAt,
-                            disbursementMethod = terms.optString("disbursement_method", offer.optString("disbursement_method", "CASH")),
-                            acceptanceStatus = localStatus,
-                            customerAcceptedAt = respondedAt,
-                            customerResponseNote = offer.optString("customer_response_note"),
-                            serviceProviderPhone = terms.optString("service_provider_phone", offer.optString("service_provider_phone")),
-                            cloudLoanId = cloudId
-                        )
+                    database.loanDao().syncCloudResponse(
+                        cloudId,
+                        status,
+                        respondedAt,
+                        offer.optString("customer_response_note")
                     )
                 }
             }

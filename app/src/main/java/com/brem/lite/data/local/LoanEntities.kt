@@ -71,6 +71,7 @@ data class RepaymentEntity(
 data class RepaymentOutboxEntity(
     @PrimaryKey val requestId: String,
     val operation: String,
+    val ownerUserId: String,
     val payloadJson: String,
     val createdAt: Long = System.currentTimeMillis(),
     val attempts: Int = 0,

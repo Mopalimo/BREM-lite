@@ -465,7 +465,8 @@ class BremCloudClient(context: Context) {
 
             if (page.length() == 0) break
             offset += page.length()
-            if (expectedTotal == null && page.length() < pageSize) break
+            // If the server omits the total count, request one more page even after
+            // a short response: a configured server row cap may have truncated it.
         }
         combined
     }

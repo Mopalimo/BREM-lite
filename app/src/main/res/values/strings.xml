@@ -7,4 +7,11 @@
     <string name="language_english">English</string>
     <string name="welcome_continue">Endelea / Continue</string>
     <string name="app_version">BREM Lite v1.0</string>
+    <string name="dashboard_cloud_sync_sw">Usawazishaji</string>
+    <string name="dashboard_cloud_sync_en">Cloud sync</string>
+    <string name="dashboard_first_loan_sw">+ Toa Mkopo wa Kwanza</string>
+    <string name="dashboard_first_loan_en">+ Issue First Loan</string>
+    <string name="dashboard_sign_out_sw">Toka kwenye akaunti</string>
+    <string name="dashboard_sign_out_en">Sign out</string>
+    <string name="dashboard_privacy_footer">YOUR BUSINESS • YOUR DATA • YOUR PRIVACY</string>
 </resources>

@@ -292,7 +292,8 @@ private fun LenderHome(
     }
 
     LaunchedEffect(cloudClient) {
-        if (cloudClient != null && cloudClient.isConfigured) runCatching {
+        if (cloudClient != null && cloudClient.isConfigured) {
+            try {
             // Reconcile lender-owned customers first so every imported offer has a local FK target.
             val cloudCustomers = cloudClient.lenderCustomers()
             for (index in 0 until cloudCustomers.length()) {
@@ -387,6 +388,9 @@ private fun LenderHome(
                         cloudLoanId = cloudId
                     )
                 )
+            }
+            } catch (error: Exception) {
+                android.util.Log.w("BremCloudSync", "Cloud-to-local sync did not complete.", error)
             }
         }
     }

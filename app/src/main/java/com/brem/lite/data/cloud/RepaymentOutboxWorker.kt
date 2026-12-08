@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.brem.lite.BremLiteApplication
 import com.brem.lite.data.local.RepaymentOutboxEntity
+import com.brem.lite.data.cloud.syncCloudRepaymentReports
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -79,6 +80,7 @@ class RepaymentOutboxWorker(
                 if (!permanentClientError) return Result.retry()
             }
         }
+        runCatching { syncCloudRepaymentReports(database, client) }
         return Result.success()
     }
 

@@ -16,7 +16,7 @@ const cors = {
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: cors });
 
-async function findAuthUserByEmail(admin: ReturnType<typeof createClient>, email: string) {
+async function findAuthUserByEmail(admin: any, email: string) {
   // Supabase Auth admin currently exposes paginated user listing rather than
   // a direct email lookup. This path is only used after createUser reports a
   // duplicate, which is the interrupted-activation recovery case.
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
       user_metadata: { brem_customer_code: customer.customer_code },
     });
 
-    if (created.user) {
+    if (created?.user) {
       authUser = created.user;
       createdHere = true;
     } else {
@@ -148,8 +148,8 @@ Deno.serve(async (req) => {
   // Auth account whose metadata already binds it to this exact customer.
   const { data: updated, error: updateError } = await admin.auth.admin.updateUserById(authUser.id, {
     password,
-    app_metadata: expectedMetadata,
-    user_metadata: { brem_customer_code: customer.customer_code },
+    app_metadata: { ...(authUser.app_metadata ?? {}), ...expectedMetadata },
+    user_metadata: { ...(authUser.user_metadata ?? {}), brem_customer_code: customer.customer_code },
   });
   if (updateError || !updated.user ||
       !isInviteOwnedAuthUser(updated.user, loginEmail, customer.id)) {

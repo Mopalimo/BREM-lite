@@ -15,8 +15,15 @@ interface CustomerDao {
     suspend fun findById(customerId: Long): CustomerEntity?
     @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
     suspend fun findByPhone(phone: String): CustomerEntity?
+    @Query("SELECT * FROM customers WHERE cloudCustomerId = :cloudId LIMIT 1")
+    suspend fun findByCloudCustomerId(cloudId: String): CustomerEntity?
     @Query("UPDATE customers SET cloudCustomerId = :cloudId, customerCode = :code WHERE id = :customerId")
     suspend fun updateCloudDetails(customerId: Long, cloudId: String, code: String): Int
+    @Query("""
+        UPDATE customers SET fullName = :fullName, phone = :phone, cloudCustomerId = :cloudId,
+        customerCode = :code, isActive = 1 WHERE id = :customerId
+    """)
+    suspend fun updateCloudCustomer(customerId: Long, fullName: String, phone: String, cloudId: String, code: String): Int
 }
 
 @Dao

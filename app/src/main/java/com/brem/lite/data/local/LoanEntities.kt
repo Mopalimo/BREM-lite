@@ -62,3 +62,18 @@ data class RepaymentEntity(
     @ColumnInfo(defaultValue = "''") val reviewerNote: String = "",
     val reviewedAt: Long? = null
 )
+
+/**
+ * Durable outbox for cloud repayment actions. The request ID is the server idempotency key.
+ * Payloads contain repayment metadata only; never store passwords or access tokens here.
+ */
+@Entity(tableName = "repayment_outbox", indices = [Index(value = ["state", "createdAt"])])
+data class RepaymentOutboxEntity(
+    @PrimaryKey val requestId: String,
+    val operation: String,
+    val payloadJson: String,
+    val createdAt: Long = System.currentTimeMillis(),
+    val attempts: Int = 0,
+    val state: String = "PENDING",
+    val lastError: String = ""
+)

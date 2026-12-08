@@ -722,11 +722,12 @@ private fun PerformanceGraphCard(
                     Text(if (sw) "Marejesho" else "Confirmed repayments", color = Color(0xFFCBD5E1), fontSize = 12.sp)
                 }
             }
-            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(154.dp)) {
-                val left = 5f
-                val right = size.width - 5f
-                val top = 8f
-                val bottom = size.height - 8f
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(220.dp)) {
+                // Edge-to-edge plotting: both data series begin at the left wall and finish at the right wall.
+                val left = 0f
+                val right = size.width
+                val top = 12f
+                val bottom = size.height - 12f
                 val chartHeight = bottom - top
                 val maxValue = (points.maxOfOrNull { maxOf(it.loans, it.repayments) } ?: 0L)
                     .toFloat().coerceAtLeast(1f)

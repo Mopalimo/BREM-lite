@@ -12,6 +12,7 @@ import androidx.work.WorkerParameters
 import com.brem.lite.BremLiteApplication
 import com.brem.lite.data.local.RepaymentOutboxEntity
 import com.brem.lite.data.cloud.syncCloudRepaymentReports
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -49,7 +50,8 @@ class RepaymentOutboxWorker(
         val client = BremCloudClient(applicationContext)
         val ownerUserId = try {
             client.currentSessionUserId()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             return Result.retry()
         }
 
@@ -58,6 +60,7 @@ class RepaymentOutboxWorker(
                 replay(client, item)
                 dao.markSynced(item.requestId)
             } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 val attempts = item.attempts + 1
                 val message = error.message?.take(500) ?: "Cloud sync failed."
                 val code = (error as? BremCloudException)?.httpCode
@@ -82,7 +85,8 @@ class RepaymentOutboxWorker(
         }
         try {
             syncCloudRepaymentReports(database, client)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             // Do not report success while cloud-to-local reconciliation is incomplete.
             // WorkManager applies the configured exponential backoff before retrying.
             return Result.retry()

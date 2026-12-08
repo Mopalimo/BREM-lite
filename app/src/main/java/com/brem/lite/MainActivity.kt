@@ -3,6 +3,7 @@ package com.brem.lite
 import android.os.Bundle
 import android.content.Intent
 import com.brem.lite.data.cloud.BremCloudClient
+import com.brem.lite.data.cloud.RepaymentOutboxScheduler
 import com.brem.lite.data.local.LoanInterestCalculator
 import com.brem.lite.data.local.LoanTermUnit
 import com.brem.lite.notifications.LoanReminderScheduler
@@ -48,6 +49,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Recover any durable repayment actions left pending before the app was closed.
+        RepaymentOutboxScheduler.enqueue(this)
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {

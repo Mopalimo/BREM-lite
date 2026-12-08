@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -192,7 +194,7 @@ fun BremLiteStartScreen(
                         .border(1.5.dp, Color(0xFFD4AF37), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("♙", color = Color(0xFFD4AF37), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Icon(Icons.Filled.AdminPanelSettings, contentDescription = if (sw) "Ikoni ya msimamizi" else "Administrator icon", tint = Color(0xFFD4AF37), modifier = Modifier.size(25.dp))
                 }
             }
         }

@@ -1,4 +1,11 @@
 package com.brem.lite.data.cloud
 
-/** True only for a lender session that owns the Room repayment cache. */
-internal fun shouldReconcileLenderRepaymentCache(role: String): Boolean = role == "lender"
+/** Only a confirmed lender role or a verified lender profile may run lender-only cache reconciliation. */
+internal fun shouldReconcileLenderRepaymentCache(
+    role: String,
+    hasLenderProfile: Boolean = false
+): Boolean = when (role) {
+    "lender" -> true
+    "customer" -> false
+    else -> role.isBlank() && hasLenderProfile
+}

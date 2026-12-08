@@ -1,0 +1,708 @@
+package com.brem.lite
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
+
+private val LocalBremDark = compositionLocalOf { false }
+private val Navy: Color @Composable get() = if (LocalBremDark.current) Color(0xFFE7EEF7) else Color(0xFF10243A)
+private val Emerald: Color @Composable get() = if (LocalBremDark.current) Color(0xFF52D6A5) else Color(0xFF159B70)
+private val Canvas: Color @Composable get() = if (LocalBremDark.current) Color(0xFF0B1420) else Color(0xFFF4F6F8)
+private val Muted: Color @Composable get() = if (LocalBremDark.current) Color(0xFFA6B4C5) else Color(0xFF687789)
+private val Amber: Color @Composable get() = if (LocalBremDark.current) Color(0xFFF0C36D) else Color(0xFFB7791F)
+private val CardSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF142235) else Color.White
+private val NoticeSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF17372F) else Color(0xFFEAF5F0)
+
+class MainActivity : ComponentActivity() {
+    private var darkMode by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val preferences = getSharedPreferences("brem_lite_preferences", MODE_PRIVATE)
+        darkMode = preferences.getBoolean("dark_mode", false)
+        setContent {
+            val useDark = darkMode
+            val colors = if (useDark) darkColorScheme(
+                primary = Color(0xFF52D6A5),
+                onPrimary = Color(0xFF08251B),
+                background = Color(0xFF0B1420),
+                surface = Color(0xFF142235),
+                onSurface = Color(0xFFE7EEF7),
+                onBackground = Color(0xFFE7EEF7)
+            ) else lightColorScheme(
+                primary = Color(0xFF159B70),
+                onPrimary = CardSurface,
+                background = Color(0xFFF4F6F8),
+                surface = CardSurface,
+                onSurface = Color(0xFF10243A),
+                onBackground = Color(0xFF10243A)
+            )
+            MaterialTheme(colorScheme = colors) {
+                CompositionLocalProvider(LocalBremDark provides useDark) {
+                    Surface(Modifier.fillMaxSize(), color = Canvas) {
+                        BremLiteStartScreen(
+                            (application as BremLiteApplication).database,
+                            darkMode = useDark,
+                            onToggleDarkMode = {
+                                val next = !darkMode
+                                darkMode = next
+                                preferences.edit().putBoolean("dark_mode", next).apply()
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private enum class LenderPage { HOME, NEW_LOAN, PAYMENT_REVIEW }
+private enum class CustomerPage { HOME, LOAN_OFFER, REPORT_PAYMENT }
+
+@Composable
+private fun BremLiteStartScreen(
+    database: com.brem.lite.data.local.BremDatabase,
+    darkMode: Boolean,
+    onToggleDarkMode: () -> Unit
+) {
+    var language by rememberSaveable { mutableStateOf("sw") }
+    var dashboard by rememberSaveable { mutableStateOf("lender") }
+    var lenderPage by rememberSaveable { mutableStateOf(LenderPage.HOME.name) }
+    var customerPage by rememberSaveable { mutableStateOf(CustomerPage.HOME.name) }
+    var customerName by rememberSaveable { mutableStateOf("") }
+    var previewNotice by rememberSaveable { mutableStateOf("") }
+    val sw = language == "sw"
+
+    Column(Modifier.fillMaxSize().background(Canvas)) {
+        Row(
+            Modifier.fillMaxWidth().background(CardSurface).padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.brem_logo),
+                    contentDescription = if (sw) "Nembo ya BREM Lite" else "BREM Lite logo",
+                    modifier = Modifier.width(88.dp).height(58.dp),
+                    contentScale = ContentScale.Fit
+                )
+                Column {
+                    Text("BREM LITE", color = Navy, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(if (sw) "Usimamizi wa mikopo" else "Loan management", color = Muted, fontSize = 12.sp)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { language = if (sw) "en" else "sw" }) {
+                    Text(if (sw) "EN" else "SW", color = Emerald, fontWeight = FontWeight.Bold)
+                }
+                TextButton(onClick = onToggleDarkMode) {
+                    Text(
+                        if (darkMode) (if (sw) "MWANGA" else "LIGHT") else (if (sw) "GIZA" else "DARK"),
+                        color = Emerald,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(18.dp)) {
+            Text(if (sw) "Karibu kwenye BREM Lite" else "Welcome to BREM Lite", color = Navy, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(if (sw) "Chagua dashibodi ya kuangalia." else "Choose a dashboard to preview.", color = Muted, fontSize = 14.sp)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                DashboardChoice(if (sw) "Mkopeshaji" else "Lender", dashboard == "lender", Modifier.weight(1f)) {
+                    dashboard = "lender"; previewNotice = ""
+                }
+                DashboardChoice(if (sw) "Mteja" else "Customer", dashboard == "customer", Modifier.weight(1f)) {
+                    dashboard = "customer"; previewNotice = ""
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            if (dashboard == "lender") {
+                LenderNavigation(sw, lenderPage) { lenderPage = it; previewNotice = "" }
+                Spacer(Modifier.height(14.dp))
+                when (LenderPage.valueOf(lenderPage)) {
+                    LenderPage.HOME -> LenderHome(sw, database)
+                    LenderPage.NEW_LOAN -> NewLoanPreview(sw, database) { previewNotice = it }
+                    LenderPage.PAYMENT_REVIEW -> PaymentReviewPreview(sw, database) { previewNotice = it }
+                }
+            } else {
+                CustomerNavigation(sw, customerPage) { customerPage = it; previewNotice = "" }
+                Spacer(Modifier.height(14.dp))
+                when (CustomerPage.valueOf(customerPage)) {
+                    CustomerPage.HOME -> CustomerHome(sw, customerName, { customerName = it })
+                    CustomerPage.LOAN_OFFER -> LoanOfferPreview(sw) { previewNotice = it }
+                    CustomerPage.REPORT_PAYMENT -> RepaymentReportPreview(sw) { previewNotice = it }
+                }
+            }
+            if (previewNotice.isNotBlank()) {
+                Spacer(Modifier.height(12.dp))
+                NoticeCard(previewNotice)
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+            Text(if (sw) "Muonekano wa majaribio. Uthibitishaji wa mwaliko na akaunti tofauti za vifaa bado vinajengwa." else "Preview only. Invitation verification and separate device accounts are still being built.", color = Muted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun LenderNavigation(sw: Boolean, selected: String, onSelect: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        NavChip(if (sw) "Muhtasari" else "Overview", selected == LenderPage.HOME.name, Modifier.weight(1f)) { onSelect(LenderPage.HOME.name) }
+        NavChip(if (sw) "Mkopo mpya" else "New loan", selected == LenderPage.NEW_LOAN.name, Modifier.weight(1f)) { onSelect(LenderPage.NEW_LOAN.name) }
+        NavChip(if (sw) "Hakiki malipo" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.weight(1f)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
+    }
+}
+
+@Composable
+private fun CustomerNavigation(sw: Boolean, selected: String, onSelect: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        NavChip(if (sw) "Nyumbani" else "Home", selected == CustomerPage.HOME.name, Modifier.weight(1f)) { onSelect(CustomerPage.HOME.name) }
+        NavChip(if (sw) "Ofa ya mkopo" else "Loan offer", selected == CustomerPage.LOAN_OFFER.name, Modifier.weight(1f)) { onSelect(CustomerPage.LOAN_OFFER.name) }
+        NavChip(if (sw) "Ripoti malipo" else "Report payment", selected == CustomerPage.REPORT_PAYMENT.name, Modifier.weight(1f)) { onSelect(CustomerPage.REPORT_PAYMENT.name) }
+    }
+}
+
+@Composable
+private fun LenderHome(sw: Boolean, database: com.brem.lite.data.local.BremDatabase) {
+    val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val pendingPayments by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
+    val activeLoans = loans.count { it.acceptanceStatus == "ACCEPTED" && !it.isClosed }
+    val waitingOffers = loans.count { it.acceptanceStatus == "PENDING_CUSTOMER" }
+
+    DashboardCard(
+        if (sw) "Dashibodi ya mkopeshaji" else "Lender dashboard",
+        if (sw) "Muhtasari wa mikopo yako" else "Your lending overview",
+        listOf(
+            (if (sw) "Wateja" else "Customers") to customers.size.toString(),
+            (if (sw) "Mikopo hai" else "Active loans") to activeLoans.toString(),
+            (if (sw) "Ofa zinazosubiri" else "Offers awaiting response") to waitingOffers.toString(),
+            (if (sw) "Malipo yanayosubiri" else "Payments awaiting review") to pendingPayments.size.toString()
+        )
+    )
+    Spacer(Modifier.height(12.dp))
+    FormCard(
+        if (sw) "Mikopo iliyohifadhiwa" else "Saved loan offers",
+        if (sw) "Hali ya kila ofa inasasishwa kutoka kwenye hifadhidata ya simu hii." else "Each offer status is read from this device's database."
+    ) {
+        if (loans.isEmpty()) {
+            EmptyState(if (sw) "Bado hakuna mikopo. Tengeneza ofa ya kwanza." else "No loans yet. Create your first offer.")
+        } else {
+            loans.forEach { loan ->
+                val customer = customers.firstOrNull { it.id == loan.customerId }
+                val status = when (loan.acceptanceStatus) {
+                    "PENDING_CUSTOMER" -> if (sw) "Inasubiri mteja" else "Awaiting customer"
+                    "ACCEPTED" -> if (sw) "Imekubaliwa" else "Accepted"
+                    "DECLINED" -> if (sw) "Imekataliwa" else "Declined"
+                    else -> loan.acceptanceStatus
+                }
+                InfoCard(
+                    customer?.fullName ?: (if (sw) "Mteja #${loan.customerId}" else "Customer #${loan.customerId}"),
+                    "TZS ${"%,d".format(loan.principalMinor)} • ${loan.termValue} ${loan.termUnit.lowercase()} • $status"
+                )
+            }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    CustomerRecordsPanel(database, sw)
+    Spacer(Modifier.height(12.dp))
+    InfoCard(
+        if (sw) "Kumbuka" else "Reminder",
+        if (sw) "Ofa zilizohifadhiwa hapa bado hazijatumwa kwa simu ya mteja. Mteja lazima akubali masharti na kuthibitisha kupokea fedha kabla mkopo haujaanza." else "Offers saved here have not yet been sent to the customer's phone. The customer must accept the terms and acknowledge receipt before a loan becomes active."
+    )
+}
+
+@Composable
+private fun CustomerHome(sw: Boolean, name: String, onNameChange: (String) -> Unit) {
+    Text(
+        if (name.isBlank()) {
+            if (sw) "Dashibodi ya Mteja" else "Customer Dashboard"
+        } else {
+            if (sw) "Habari, ${name.trim()}!" else "Hello, ${name.trim()}!"
+        },
+        color = Navy,
+        fontSize = 23.sp,
+        fontWeight = FontWeight.Bold
+    )
+    Spacer(Modifier.height(12.dp))
+    DashboardCard(
+        if (sw) "Taarifa zangu za mkopo" else "My loan information",
+        if (sw) "Mteja ataona taarifa zinazohusishwa na akaunti yake pekee." else "The customer will only see information linked to their own account.",
+        listOf(
+            (if (sw) "Kiasi cha mkopo" else "Loan principal") to "TZS —",
+            (if (sw) "Jumla ya kulipa" else "Total payable") to "TZS —",
+            (if (sw) "Jumla uliyolipa" else "Confirmed payments") to "TZS —",
+            (if (sw) "Salio lako" else "Your balance") to "TZS —",
+            (if (sw) "Tarehe ya mwisho" else "Due date") to "—"
+        )
+    )
+    Spacer(Modifier.height(12.dp))
+    InfoCard(
+        if (sw) "Faragha ya akaunti" else "Account privacy",
+        if (sw) "Dashibodi halisi itafunguliwa baada ya kuthibitisha mwaliko wako. Haitaonyesha orodha ya wateja wengine, mikopo yao au dashibodi ya mkopeshaji." else "The live dashboard will open only after your invitation is verified. It will not show other customers, their loans or the lender dashboard."
+    )
+}
+@Composable
+private fun NewLoanPreview(
+    sw: Boolean,
+    database: com.brem.lite.data.local.BremDatabase,
+    onPreview: (String) -> Unit
+) {
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var customerName by rememberSaveable { mutableStateOf("") }
+    var customerPhone by rememberSaveable { mutableStateOf("") }
+    var customerNida by rememberSaveable { mutableStateOf("") }
+    var amount by rememberSaveable { mutableStateOf("") }
+    var rate by rememberSaveable { mutableStateOf("") }
+    var duration by rememberSaveable { mutableStateOf("3") }
+    var unit by rememberSaveable { mutableStateOf("MONTHS") }
+    var method by rememberSaveable { mutableStateOf("CASH") }
+    var providerPhone by rememberSaveable { mutableStateOf("") }
+    var terms by rememberSaveable { mutableStateOf("") }
+    var saving by rememberSaveable { mutableStateOf(false) }
+
+    val rateValue = rate.toBigDecimalOrNull()
+    val durationValue = duration.toIntOrNull()
+    val termUnit = runCatching { com.brem.lite.data.local.LoanTermUnit.valueOf(unit) }.getOrNull()
+    val calculated = if (amount.toLongOrNull() != null && rateValue != null &&
+        durationValue != null && termUnit != null && amount.toLong() > 0 &&
+        rateValue >= java.math.BigDecimal.ZERO && durationValue > 0
+    ) runCatching {
+        val basisPoints = rateValue.multiply(java.math.BigDecimal("100"))
+            .setScale(0, java.math.RoundingMode.HALF_UP).intValueExact()
+        com.brem.lite.data.local.LoanInterestCalculator.calculate(
+            amount.toLong(), basisPoints, durationValue, termUnit
+        )
+    }.getOrNull() else null
+
+    FormCard(
+        if (sw) "Tengeneza ofa ya mkopo" else "Create loan offer",
+        if (sw) "Orodha ya wateja inatoka kwenye taarifa ulizohifadhi." else "Choose from customers saved on this device."
+    ) {
+        Text(if (sw) "Taarifa za mteja" else "Customer details", color = Emerald, fontWeight = FontWeight.Bold)
+        Field(if (sw) "Jina kamili la mteja" else "Customer full name", customerName) { customerName = it }
+        Field(if (sw) "Namba ya simu ya mteja" else "Customer phone number", customerPhone) { customerPhone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(16) }
+        OutlinedTextField(
+            value = customerNida,
+            onValueChange = { customerNida = it.filter(Char::isDigit).take(20) },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(if (sw) "Namba ya NIDA (tarakimu 20)" else "NIDA number (20 digits)") },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            supportingText = { Text(if (sw) "${customerNida.length}/20 • Itahifadhiwa kwa usimbaji fiche." else "${customerNida.length}/20 • Stored encrypted.") }
+        )
+        Field(if (sw) "Kiasi cha mkopo (TZS)" else "Principal amount (TZS)", amount) { amount = it }
+        Field(if (sw) "Riba kwa mwezi (%)" else "Monthly interest rate (%)", rate) { rate = it }
+        Field(if (sw) "Muda" else "Duration", duration) { duration = it }
+        Text(if (sw) "Kipimo cha muda" else "Term unit", color = Muted, fontSize = 12.sp)
+        ChoiceRow(listOf("DAYS", "WEEKS", "MONTHS", "YEARS"), unit) { unit = it }
+        Text(if (sw) "Njia ya kutoa fedha" else "Disbursement method", color = Muted, fontSize = 12.sp)
+        ChoiceRow(listOf("CASH", "M-PESA"), method) { method = it }
+        Field(if (sw) "Namba ya simu ya mtoa huduma" else "Service provider phone number", providerPhone) { providerPhone = it }
+        Field(if (sw) "Masharti / maelezo ya ziada" else "Extra terms / notes", terms, singleLine = false) { terms = it }
+        if (calculated != null) {
+            InfoCard(
+                if (sw) "Makadirio ya jumla ya kulipa" else "Estimated total payable",
+                "TZS ${"%,d".format(calculated.totalPayable)}"
+            )
+            Text(
+                if (sw) "Riba ni ya flat/simple kwa asilimia ya kila mwezi. Siku na wiki hutumia mwezi wa siku 30." else "Interest is flat/simple at the monthly rate. Days and weeks use a 30-day month.",
+                color = Muted, fontSize = 11.sp
+            )
+        }
+        Button(
+            enabled = !saving && customerName.isNotBlank() && customerPhone.filter(Char::isDigit).length >= 7 && customerNida.length == 20 && calculated != null,
+            onClick = {
+                val cleanName = customerName.trim()
+                val cleanPhone = customerPhone.trim()
+                val cleanNida = customerNida.trim()
+                val principal = amount.toLongOrNull()
+                val rateBps = rateValue?.multiply(java.math.BigDecimal("100"))
+                    ?.setScale(0, java.math.RoundingMode.HALF_UP)?.toInt()
+                val term = duration.toIntOrNull()
+                val unitValue = termUnit
+                if (cleanName.isBlank() || cleanPhone.filter(Char::isDigit).length < 7 || cleanNida.length != 20 ||
+                    principal == null || rateBps == null || term == null || unitValue == null) {
+                    onPreview(if (sw) "Jaza jina, simu na NIDA ya tarakimu 20 pamoja na taarifa sahihi za mkopo." else "Enter the customer's name, phone, 20-digit NIDA and valid loan details.")
+                } else {
+                    saving = true
+                    scope.launch {
+                        try {
+                            val existing = database.customerDao().findByPhone(cleanPhone)
+                            val customerId = if (existing == null) {
+                                database.customerDao().insert(
+                                    com.brem.lite.data.local.CustomerEntity(
+                                        fullName = cleanName,
+                                        phone = cleanPhone,
+                                        nidaNumber = com.brem.lite.data.local.NidaCrypto.encrypt(cleanNida)
+                                    )
+                                )
+                            } else {
+                                val savedNida = com.brem.lite.data.local.NidaCrypto.decrypt(existing.nidaNumber)
+                                require(existing.fullName.equals(cleanName, ignoreCase = true) && savedNida == cleanNida) {
+                                    if (sw) "Namba ya simu imesajiliwa kwa jina au NIDA tofauti." else "This phone number is already registered with a different name or NIDA."
+                                }
+                                existing.id
+                            }
+                            val loanId = com.brem.lite.data.local.LoanWorkflow(
+                                database.loanDao(), database.repaymentDao()
+                            ).createLoanOffer(
+                                com.brem.lite.data.local.LoanOfferInput(
+                                    customerId = customerId,
+                                    principalMinor = principal,
+                                    monthlyInterestBasisPoints = rateBps,
+                                    termValue = term,
+                                    termUnit = unitValue,
+                                    disbursementMethod = if (method == "M-PESA")
+                                        com.brem.lite.data.local.PaymentMethod.MPESA
+                                    else com.brem.lite.data.local.PaymentMethod.CASH,
+                                    notes = terms,
+                                    serviceProviderPhone = providerPhone.trim()
+                                )
+                            )
+                            customerName = ""
+                            customerPhone = ""
+                            customerNida = ""
+                            amount = ""
+                            rate = ""
+                            terms = ""
+                            providerPhone = ""
+                            onPreview(
+                                if (sw) "OFA #$loanId imehifadhiwa. Taarifa za mteja zimehifadhiwa kwa usalama; ofa inasubiri mteja akubali." 
+                                else "Offer #$loanId saved. Customer details are stored securely; the offer is awaiting customer acceptance."
+                            )
+                        } catch (error: Exception) {
+                            onPreview(error.message ?: if (sw) "Imeshindikana kuhifadhi ofa." else "Could not save the offer.")
+                        } finally {
+                            saving = false
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Emerald)
+        ) {
+            Text(if (saving) (if (sw) "Inahifadhi..." else "Saving...") else (if (sw) "Hifadhi Ofa ya Mkopo" else "Save Loan Offer"))
+        }
+    }
+}
+
+@Composable
+private fun LoanOfferPreview(sw: Boolean, onPreview: (String) -> Unit) {
+    FormCard(if (sw) "Ombi / Ofa ya mkopo" else "Loan offer",
+        if (sw) "Kagua masharti na uthibitishe kupokea fedha." else "Review the terms and acknowledge receipt of funds.") {
+        InfoCard(if (sw) "Taarifa za mkopo" else "Loan terms", "TZS —  •  —% / month  •  — months")
+        InfoCard(if (sw) "Tarehe ya mwisho" else "Final due date", "—")
+        InfoCard(if (sw) "Njia ya kupokea fedha" else "Disbursement method", "—")
+        Button(onClick = { onPreview(if (sw) "Uthibitisho umeonyeshwa kama mfano tu; hakuna mkopo ulioanzishwa." else "Acknowledgement is preview-only; no loan was activated.") },
+            modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
+            Text(if (sw) "NIMEPOKEA NA KUKUBALI" else "CONFIRM RECEIVED & ACCEPT")
+        }
+        OutlinedButton(onClick = { onPreview(if (sw) "Sababu ya kukataa inahitajika kabla ya kutuma." else "A decline reason is required before submission.") }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (sw) "SIJAPOKEA / KATAA" else "NOT RECEIVED / DECLINE")
+        }
+    }
+}
+
+@Composable
+private fun RepaymentReportPreview(sw: Boolean, onPreview: (String) -> Unit) {
+    var amount by rememberSaveable { mutableStateOf("") }
+    var date by rememberSaveable { mutableStateOf("") }
+    var method by rememberSaveable { mutableStateOf("CASH") }
+    var reference by rememberSaveable { mutableStateOf("") }
+    var evidence by rememberSaveable { mutableStateOf("") }
+    FormCard(if (sw) "Ripoti Malipo Yangu" else "Report My Payment",
+        if (sw) "Taarifa hizi zitakaguliwa na mkopeshaji." else "Your lender will review this payment report.") {
+        Field(if (sw) "Kiasi ulicholipa (TZS)" else "Amount paid (TZS)", amount) { amount = it }
+        Field(if (sw) "Tarehe ya malipo (YYYY-MM-DD)" else "Payment date (YYYY-MM-DD)", date) { date = it }
+        Text(if (sw) "Njia ya malipo" else "Payment method", color = Muted, fontSize = 12.sp)
+        ChoiceRow(listOf("CASH", "M-PESA", "AIRTEL", "TIGO", "HALOPESA", "OTHER"), method) { method = it }
+        Field(if (sw) "Namba ya muamala (ikiwa ipo)" else "Transaction reference (optional)", reference) { reference = it }
+        Field(if (sw) "Ujumbe wa SMS / maelezo ya ushahidi" else "Pasted SMS / evidence description", evidence, singleLine = false) { evidence = it }
+        Text(if (sw) "Picha ya risiti itaongezwa hapa katika hatua ya kuunganisha faili." else "Receipt image upload will be connected in the evidence attachment step.", color = Muted, fontSize = 12.sp)
+        Button(onClick = {
+            if (amount.toLongOrNull() == null || amount.toLong() <= 0 || date.isBlank() ||
+                (reference.isBlank() && evidence.isBlank())
+            ) onPreview(if (sw) "Weka kiasi, tarehe na ushahidi. Kwa fedha taslimu, andika maelezo au namba ya risiti." else "Enter amount, date and evidence. For cash, add a written description or receipt reference.")
+            else onPreview(if (sw) "Ripoti imehakikiwa kwenye muonekano tu; haijahifadhiwa wala kutumwa." else "Report validated in preview only; it has not been saved or sent.")
+        }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Emerald)) {
+            Text(if (sw) "Wasilisha Ripoti ya Malipo" else "Submit Payment Report")
+        }
+    }
+}
+
+@Composable
+private fun PaymentReviewPreview(sw: Boolean, database: com.brem.lite.data.local.BremDatabase, onPreview: (String) -> Unit) {
+    val pending by database.repaymentDao().observePendingVerifications().collectAsState(initial = emptyList())
+    val loans by database.loanDao().observeLoans().collectAsState(initial = emptyList())
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var declineReasons by remember { mutableStateOf("") }
+    var processingId by remember { mutableStateOf(0L) }
+
+    FormCard(
+        if (sw) "Malipo yanayosubiri uhakiki" else "Payments awaiting review",
+        if (sw) "Hakiki taarifa na uthibitishe kupokea fedha kabla ya kupunguza salio." else "Review the report and independently verify receipt before reducing the balance."
+    ) {
+        if (pending.isEmpty()) {
+            EmptyState(if (sw) "Hakuna ripoti za malipo zinazosubiri." else "There are no payment reports awaiting review.")
+        } else {
+            pending.forEach { report ->
+                val loan = loans.firstOrNull { it.id == report.loanId }
+                val customer = loan?.let { item -> customers.firstOrNull { it.id == item.customerId } }
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = Canvas)
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(customer?.fullName ?: "Loan #${report.loanId}", color = Navy, fontWeight = FontWeight.Bold)
+                        Text("TZS ${"%,d".format(report.amountMinor)} • ${report.paymentMethod}", color = Navy)
+                        if (!report.receiptReference.isNullOrBlank()) Text("Ref: ${report.receiptReference}", color = Muted, fontSize = 12.sp)
+                        if (report.evidenceMessage?.isNotBlank() == true) Text(report.evidenceMessage, color = Muted, fontSize = 12.sp)
+                        if (report.note.isNotBlank()) Text(report.note, color = Muted, fontSize = 12.sp)
+                        OutlinedTextField(
+                            value = declineReasons,
+                            onValueChange = { declineReasons = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(if (sw) "Sababu ya kukataa (ikiwa unakataa)" else "Decline reason (if declining)") },
+                            minLines = 2
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                enabled = processingId == 0L,
+                                onClick = {
+                                    processingId = report.id
+                                    scope.launch {
+                                        try {
+                                            val ok = com.brem.lite.data.local.LoanWorkflow(
+                                                database.loanDao(), database.repaymentDao()
+                                            ).confirmRepayment(report.id)
+                                            onPreview(if (ok) {
+                                                if (sw) "Malipo yamethibitishwa. Yatahesabiwa kwenye salio." else "Payment confirmed and will count toward the balance."
+                                            } else if (sw) "Ripoti hii tayari imehakikiwa." else "This report has already been reviewed.")
+                                        } catch (error: Exception) {
+                                            onPreview(error.message ?: "Could not confirm payment.")
+                                        } finally {
+                                            processingId = 0L
+                                        }
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Emerald),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (sw) "Thibitisha" else "Confirm") }
+                            OutlinedButton(
+                                enabled = processingId == 0L && declineReasons.isNotBlank(),
+                                onClick = {
+                                    processingId = report.id
+                                    scope.launch {
+                                        try {                                            val ok = com.brem.lite.data.local.LoanWorkflow(
+                                                database.loanDao(), database.repaymentDao()
+                                            ).declineRepayment(report.id, declineReasons)
+                                            onPreview(if (ok) {
+                                                if (sw) "Ripoti imekataliwa kwa sababu uliyoweka." else "Payment report declined with your reason."
+                                            } else if (sw) "Ripoti hii tayari imehakikiwa." else "This report has already been reviewed.")
+                                            if (ok) declineReasons = ""
+                                        } catch (error: Exception) {
+                                            onPreview(error.message ?: "Could not decline payment.")
+                                        } finally {
+                                            processingId = 0L
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text(if (sw) "Kataa" else "Decline") }
+                        }
+                    }
+                }
+            }
+        }
+        Text(
+            if (sw) "Malipo yaliyosubiri au kukataliwa hayapunguzi salio. Thibitisha tu baada ya kuona fedha zimeingia." else "Pending or declined reports do not reduce the balance. Confirm only after verifying that funds were received.",
+            color = Muted,
+            fontSize = 12.sp
+        )
+    }
+}
+
+@Composable
+private fun FormCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(title, color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = Muted, fontSize = 13.sp)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, singleLine: Boolean = true, readOnly: Boolean = false, onChange: (String) -> Unit) {
+    OutlinedTextField(value = value, onValueChange = onChange, modifier = Modifier.fillMaxWidth(),
+        label = { Text(label) }, singleLine = singleLine, readOnly = readOnly, minLines = if (singleLine) 1 else 3)
+}
+
+@Composable
+private fun ChoiceRow(options: List<String>, selected: String, onSelect: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        options.chunked(3).forEach { group ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                group.forEach { option ->
+                    FilterChip(selected = selected == option, onClick = { onSelect(option) }, label = { Text(option, fontSize = 11.sp) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoticeCard(message: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFEAF5F0)), shape = RoundedCornerShape(14.dp)) {
+        Text(message, Modifier.padding(14.dp), color = Navy, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun InfoCard(title: String, detail: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+            Text(title, color = Muted, fontSize = 12.sp)
+            Text(detail, color = Navy, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(message: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("—", color = Muted, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Text(message, color = Muted, fontSize = 13.sp)
+    }
+}
+
+@Composable
+private fun NavChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 44.dp), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = if (selected) Navy else CardSurface, contentColor = if (selected) CardSurface else Navy
+        )) {
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun DashboardChoice(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(onClick = onClick, modifier = modifier.height(48.dp), shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = if (selected) Navy else CardSurface, contentColor = if (selected) CardSurface else Navy)) {
+        Text(label, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+private fun DashboardCard(title: String, subtitle: String, items: List<Pair<String, String>>) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface), elevation = CardDefaults.cardElevation(2.dp)) {
+        Column(Modifier.padding(18.dp)) {
+            Text(title, color = Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, color = Muted, fontSize = 13.sp)
+            Spacer(Modifier.height(16.dp))
+            items.forEachIndexed { index, item ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 9.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text(item.first, color = Muted, fontSize = 13.sp)
+                    Text(item.second, color = if (index == 2) Emerald else Navy, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun CustomerRecordsPanel(database: com.brem.lite.data.local.BremDatabase, sw: Boolean) {
+    val customers by database.customerDao().observeActiveCustomers().collectAsState(initial = emptyList())
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var nida by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf("") }
+
+    FormCard(
+        if (sw) "Wateja waliosajiliwa" else "Saved customers",
+        if (sw) "Taarifa huhifadhiwa kwenye simu hii." else "Records are stored locally on this device."
+    ) {
+        if (customers.isEmpty()) {
+            EmptyState(if (sw) "Bado hakuna mteja. Sajili mteja wa kwanza." else "No customers yet. Add your first customer.")
+        } else {
+            customers.forEach { customer ->
+                val visibleNida = com.brem.lite.data.local.NidaCrypto.decrypt(customer.nidaNumber)
+                InfoCard(customer.fullName, "${customer.phone} • NIDA: ${visibleNida.takeLast(4).padStart(visibleNida.length, '•')}")
+            }
+        }
+        Field(if (sw) "Jina kamili la mteja" else "Customer full name", fullName) { fullName = it }
+        Field(if (sw) "Namba ya simu" else "Phone number", phone) { phone = it }
+        Field(if (sw) "Namba ya NIDA (tarakimu 20)" else "NIDA number (20 digits)", nida) { nida = it.filter(Char::isDigit).take(20) }
+        Button(
+            onClick = {
+                val cleanName = fullName.trim()
+                val cleanPhone = phone.trim()
+                val cleanNida = nida.trim()
+                if (cleanName.isBlank() || cleanPhone.length < 7 || cleanNida.length != 20) {
+                    message = if (sw) "Weka jina, simu sahihi na NIDA yenye tarakimu 20." else "Enter a name, valid phone and a 20-digit NIDA number."
+                } else {
+                    scope.launch {
+                        try {
+                            database.customerDao().insert(
+                                com.brem.lite.data.local.CustomerEntity(
+                                    fullName = cleanName,
+                                    phone = cleanPhone,
+                                    nidaNumber = com.brem.lite.data.local.NidaCrypto.encrypt(cleanNida)
+                                )
+                            )
+                            fullName = ""
+                            phone = ""
+                            nida = ""
+                            message = if (sw) "Mteja amehifadhiwa kwenye simu." else "Customer saved on this device."
+                        } catch (error: android.database.sqlite.SQLiteConstraintException) {
+                            message = if (sw) "Namba hii tayari imesajiliwa." else "This phone number is already registered."
+                        } catch (error: Exception) {
+                            message = if (sw) "Imeshindikana kuhifadhi. Jaribu tena." else "Could not save. Please try again."
+                        }
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Emerald)
+        ) {
+            Text(if (sw) "Hifadhi Mteja" else "Save Customer")
+        }
+        if (message.isNotBlank()) {
+            Text(message, color = if (message.contains("saved", true) || message.contains("hifadhi", true)) Emerald else Amber, fontSize = 12.sp)
+        }
+    }
+}

@@ -12,6 +12,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -1333,9 +1334,10 @@ private fun EmptyState(message: String) {
 
 @Composable
 private fun NavChip(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+    OutlinedButton(onClick = onClick, modifier = modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
         shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (selected) Navy else CardSurface, contentColor = if (selected) CardSurface else Navy
+            containerColor = if (selected) Color(0xFF2563EB) else Color(0xFF121A2B),
+            contentColor = Color(0xFFF1F5F9)
         )) {
         Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }

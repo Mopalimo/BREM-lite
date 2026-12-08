@@ -87,16 +87,20 @@ class RepaymentOutboxWorker(
         // local Room reconciliation endpoint is lender-scoped. Calling it from a
         // customer session returns an authorization error and would retry forever
         // even after every customer outbox item had been uploaded successfully.
-        val role = try {
+        val (role, hasLenderProfile) = try {
             val metadata = client.currentUser().optJSONObject("app_metadata")
-            metadata?.optString("brem_role").orEmpty()
+            val currentRole = metadata?.optString("brem_role").orEmpty()
+            // Existing lender accounts may predate explicit brem_role metadata.
+            // Verify their own lender profile through RLS before using the fallback.
+            val verifiedLender = currentRole.isBlank() && client.hasLenderProfile()
+            currentRole to verifiedLender
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             return Result.retry()
         }
 
         when {
-            shouldReconcileLenderRepaymentCache(role) -> {
+            shouldReconcileLenderRepaymentCache(role, hasLenderProfile) -> {
                 try {
                     syncCloudRepaymentReports(database, client)
                 } catch (error: Exception) {

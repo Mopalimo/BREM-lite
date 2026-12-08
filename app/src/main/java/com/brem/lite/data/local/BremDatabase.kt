@@ -15,8 +15,14 @@ interface CustomerDao {
     suspend fun findById(customerId: Long): CustomerEntity?
     @Query("SELECT * FROM customers WHERE phone = :phone LIMIT 1")
     suspend fun findByPhone(phone: String): CustomerEntity?
+    @Query("SELECT * FROM customers WHERE cloudCustomerId = :cloudId LIMIT 1")
+    suspend fun findByCloudCustomerId(cloudId: String): CustomerEntity?
     @Query("UPDATE customers SET cloudCustomerId = :cloudId, customerCode = :code WHERE id = :customerId")
     suspend fun updateCloudDetails(customerId: Long, cloudId: String, code: String): Int
+    @Query("UPDATE customers SET cloudCustomerId = :cloudId, customerCode = :code, fullName = :fullName WHERE id = :customerId")
+    suspend fun syncCloudDetails(customerId: Long, cloudId: String, code: String, fullName: String): Int
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCloudCustomer(customer: CustomerEntity): Long
 }
 
 @Dao
@@ -43,6 +49,8 @@ interface LoanDao {
     suspend fun syncCloudResponse(cloudId: String, status: String, respondedAt: Long?, note: String): Int
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(loan: LoanEntity): Long
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertCloudLoan(loan: LoanEntity): Long
     @Query("""
         UPDATE loans SET acceptanceStatus = 'ACCEPTED', customerAcceptedAt = :acceptedAt,
         customerResponseNote = :note

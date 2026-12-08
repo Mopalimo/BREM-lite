@@ -226,9 +226,9 @@ fun BremLiteStartScreen(
                 NoticeCard(previewNotice)
             }
             Spacer(Modifier.height(20.dp))
-            Text("YOUR BUSINESS • YOUR DATA • YOUR PRIVACY", color = Color(0xFF64748B), fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp)
+            Text(context.getString(R.string.dashboard_privacy_footer), color = Color(0xFF64748B), fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.3.sp)
             if (onSignOut != null) {
-                TextButton(onClick = onSignOut, modifier = Modifier.heightIn(min = 48.dp)) { Text(if (sw) "Toka kwenye akaunti" else "Sign out", color = Color(0xFFF87171), fontSize = 14.sp) }
+                TextButton(onClick = onSignOut, modifier = Modifier.heightIn(min = 48.dp)) { Text(context.getString(if (sw) R.string.dashboard_sign_out_sw else R.string.dashboard_sign_out_en), color = Color(0xFFF87171), fontSize = 14.sp) }
                 Spacer(Modifier.height(32.dp))
             }
         }
@@ -237,12 +237,13 @@ fun BremLiteStartScreen(
 
 @Composable
 private fun LenderNavigation(sw: Boolean, selected: String, onSelect: (String) -> Unit) {
+    val context = LocalContext.current
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         NavChip(if (sw) "Muhtasari" else "Overview", selected == LenderPage.HOME.name, Modifier.widthIn(min = 88.dp)) { onSelect(LenderPage.HOME.name) }
         NavChip(if (sw) "Mkopo mpya" else "New loan", selected == LenderPage.NEW_LOAN.name, Modifier.widthIn(min = 88.dp)) { onSelect(LenderPage.NEW_LOAN.name) }
         NavChip(if (sw) "Rekodi malipo" else "Record payment", selected == LenderPage.RECORD_PAYMENT.name, Modifier.widthIn(min = 112.dp)) { onSelect(LenderPage.RECORD_PAYMENT.name) }
         NavChip(if (sw) "Hakiki" else "Review", selected == LenderPage.PAYMENT_REVIEW.name, Modifier.widthIn(min = 88.dp)) { onSelect(LenderPage.PAYMENT_REVIEW.name) }
-        NavChip(if (sw) "Usawazishaji" else "Cloud sync", selected == LenderPage.CLOUD_REPAYMENTS.name, Modifier.widthIn(min = 104.dp)) { onSelect(LenderPage.CLOUD_REPAYMENTS.name) }
+        NavChip(context.getString(if (sw) R.string.dashboard_cloud_sync_sw else R.string.dashboard_cloud_sync_en), selected == LenderPage.CLOUD_REPAYMENTS.name, Modifier.widthIn(min = 104.dp)) { onSelect(LenderPage.CLOUD_REPAYMENTS.name) }
     }
 }
 
@@ -558,7 +559,7 @@ private fun LenderHome(
                     Text(if (sw) "Hakuna mikopo bado" else "No loans yet", color = Color.White, fontWeight = FontWeight.SemiBold)
                     Text(if (sw) "Mikopo utakayoitoa itaonekana hapa." else "Loans you issue will appear here.", color = muted, fontSize = 13.sp)
                     Button(onClick = { onNavigate(LenderPage.NEW_LOAN.name) }, modifier = Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)), shape = RoundedCornerShape(12.dp)) {
-                        Text(if (sw) "+ Toa Mkopo wa Kwanza" else "+ Issue First Loan", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(context.getString(if (sw) R.string.dashboard_first_loan_sw else R.string.dashboard_first_loan_en), color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                     }
                 } else {
                     loans.take(5).forEach { loan ->

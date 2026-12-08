@@ -325,6 +325,9 @@ class BremCloudClient(context: Context) {
         return request("GET", "/auth/v1/user", accessToken = session.accessToken)
     }
 
+    /** Reads the encrypted cached account ID without requiring a network refresh. */
+    fun cachedSessionUserId(): String? = vault.read()?.optString("user_id")?.takeIf { it.isNotBlank() }
+
     /** Stable authenticated account ID used to scope device-local queued actions. */
     suspend fun currentSessionUserId(): String = requireSession().userId
 

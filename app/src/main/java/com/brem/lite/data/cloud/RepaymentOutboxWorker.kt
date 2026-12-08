@@ -105,7 +105,7 @@ class RepaymentOutboxWorker(
                     return Result.retry()
                 }
             }
-            "customer" -> {
+            role == "customer" -> {
                 // Customer screens read their own reports from Supabase directly.
                 // Their successful outbox uploads do not need lender-side Room reconciliation.
             }

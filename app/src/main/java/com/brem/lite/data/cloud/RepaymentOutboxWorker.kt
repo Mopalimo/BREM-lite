@@ -35,6 +35,8 @@ object RepaymentOutboxScheduler {
     }
 }
 
+private class OutboxPermanentException(message: String) : Exception(message)
+
 class RepaymentOutboxWorker(
     context: Context,
     params: WorkerParameters
@@ -58,8 +60,13 @@ class RepaymentOutboxWorker(
                 val attempts = item.attempts + 1
                 val message = error.message?.take(500) ?: "Cloud sync failed."
                 val code = (error as? BremCloudException)?.httpCode
-                val permanentClientError = code != null &&
-                    code in 400..499 && code !in setOf(408, 409, 425, 429)
+                // 409 is a business conflict (e.g. overpayment or reused idempotency key),
+                // not a transient network failure. Do not retry it forever.
+                val permanentClientError = (code != null &&
+                    code in 400..499 && code !in setOf(408, 425, 429)) ||
+                    error is OutboxPermanentException ||
+                    error is org.json.JSONException ||
+                    error is IllegalArgumentException
 
                 dao.recordAttempt(
                     requestId = item.requestId,
@@ -96,7 +103,7 @@ class RepaymentOutboxWorker(
                 note = payload.optString("note"),
                 clientRequestId = item.requestId
             )
-            else -> throw BremCloudException("Aina ya ombi la malipo haijulikani.")
+            else -> throw OutboxPermanentException("Aina ya ombi la malipo haijulikani.")
         }
     }
 

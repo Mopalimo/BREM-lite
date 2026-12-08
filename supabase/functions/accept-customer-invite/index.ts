@@ -28,13 +28,36 @@ Deno.serve(async (req) => {
   const admin = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false } });
   const tokenHash = await sha256Hex(token);
   const { data: invite, error: inviteError } = await admin.from("brem_customer_invites")
-    .select("id, customer_id, status, expires_at, brem_customers(id, customer_code, auth_user_id)")
+    .select("id, customer_id, status, expires_at, claimed_at, brem_customers(id, customer_code, auth_user_id)")
     .eq("token_hash", tokenHash)
     .maybeSingle();
 
   if (inviteError || !invite) return json(404, { error: "Invitation was not found." });
-  if (invite.status !== "PENDING" || new Date(invite.expires_at).getTime() <= Date.now()) {
-    return json(410, { error: "Invitation has expired or has already been used." });
+  if (new Date(invite.expires_at).getTime() <= Date.now()) {
+    return json(410, { error: "Invitation has expired. Request a new link from the lender." });
+  }
+
+  // Recover an invitation left in CLAIMED state if the server process stopped
+  // before account creation completed. The timestamp compare makes the reset
+  // safe against racing activation requests.
+  if (invite.status === "CLAIMED") {
+    const claimedAtMs = invite.claimed_at ? new Date(invite.claimed_at).getTime() : NaN;
+    const claimIsStale = Number.isFinite(claimedAtMs) && Date.now() - claimedAtMs >= 10 * 60 * 1000;
+    if (!claimIsStale) {
+      return json(409, { error: "Invitation setup is already in progress. Wait a few minutes, then retry." });
+    }
+    const { data: reopened } = await admin.from("brem_customer_invites")
+      .update({ status: "PENDING", claimed_at: null })
+      .eq("id", invite.id)
+      .eq("status", "CLAIMED")
+      .eq("claimed_at", invite.claimed_at)
+      .select("id")
+      .maybeSingle();
+    if (!reopened) {
+      return json(409, { error: "Invitation setup is being completed by another request. Please retry shortly." });
+    }
+  } else if (invite.status !== "PENDING") {
+    return json(410, { error: "Invitation has already been used or revoked." });
   }
 
   const customer = Array.isArray(invite.brem_customers) ? invite.brem_customers[0] : invite.brem_customers;

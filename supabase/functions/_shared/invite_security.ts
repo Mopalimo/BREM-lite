@@ -27,3 +27,15 @@ export function isStaleInviteClaim(
   const claimedAtMs = new Date(claimedAt).getTime();
   return Number.isFinite(claimedAtMs) && nowMs - claimedAtMs >= leaseMs;
 }
+
+/** A pre-existing Auth user may only be reused for the exact customer that owns the invite. */
+export function isInviteOwnedAuthUser(
+  user: { email?: string | null; app_metadata?: Record<string, unknown> } | null | undefined,
+  expectedEmail: string,
+  customerId: string,
+): boolean {
+  return !!user &&
+    user.email?.toLowerCase() === expectedEmail.toLowerCase() &&
+    user.app_metadata?.brem_role === "customer" &&
+    user.app_metadata?.brem_customer_id === customerId;
+}

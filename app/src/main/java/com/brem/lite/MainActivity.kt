@@ -436,7 +436,8 @@ private fun LenderHome(
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(if (sw) "Salio la kukusanya" else "Outstanding collection", color = Color(0xFFE2E8F0), fontSize = 14.sp)
-                Text(money(outstanding), color = if (outstanding == 0L) Color(0xFF94A3B8) else Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Text(money(outstanding), color = if (outstanding == 0L) Color(0xFF64748B) else Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold,
+                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                 HorizontalDivider(color = Color(0xFF38517D))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(if (sw) "Mikopo hai: $activeLoans" else "Active loans: $activeLoans", color = Color(0xFFCBD5E1), fontSize = 12.sp)
@@ -775,11 +776,13 @@ private fun PerformanceGraphCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(if (sw) "Mikopo iliyotolewa" else "Loans issued", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                    Text("TSh " + "%,d".format(totalLoans), color = Color(0xFF60A5FA), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("TSh " + "%,d".format(totalLoans), color = if (totalLoans == 0L) Color(0xFF64748B) else Color(0xFF60A5FA), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.End) {
                     Text(if (sw) "Marejesho yaliyothibitishwa" else "Confirmed repayments", color = Color(0xFF94A3B8), fontSize = 12.sp)
-                    Text("TSh " + "%,d".format(totalRepayments), color = Color(0xFF10B981), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("TSh " + "%,d".format(totalRepayments), color = if (totalRepayments == 0L) Color(0xFF64748B) else Color(0xFF10B981), fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                 }
             }
             Text(

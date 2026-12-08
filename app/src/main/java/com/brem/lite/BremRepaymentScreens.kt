@@ -26,18 +26,50 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
+import com.brem.lite.BremLiteApplication
 import com.brem.lite.data.cloud.BremCloudClient
+import com.brem.lite.data.cloud.BremCloudException
+import com.brem.lite.data.cloud.RepaymentOutboxScheduler
+import com.brem.lite.data.cloud.RepaymentOutboxWorker
+import com.brem.lite.data.local.RepaymentOutboxEntity
 import com.brem.lite.data.local.LoanInterestCalculator
 import com.brem.lite.data.local.LoanTermUnit
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
+import java.io.IOException
 
 private val RepayMethods = listOf("CASH", "MPESA", "AIRTEL_MONEY", "TIGO_PESA", "HALOPESA", "OTHER")
 
 private fun JSONArray.toObjectList(): List<JSONObject> =
     (0 until length()).mapNotNull { optJSONObject(it) }
+
+private fun isRetryableCloudFailure(error: Exception): Boolean =
+    error is IOException || ((error as? BremCloudException)?.httpCode?.let {
+        it >= 500 || it == 408 || it == 425 || it == 429
+    } == true)
+
+private suspend fun enqueueRepaymentForSync(
+    context: Context,
+    ownerUserId: String,
+    requestId: String,
+    operation: String,
+    payload: JSONObject
+) {
+    val database = (context.applicationContext as BremLiteApplication).database
+    database.repaymentOutboxDao().enqueue(
+        RepaymentOutboxEntity(
+            requestId = requestId,
+            operation = operation,
+            ownerUserId = ownerUserId,
+            payloadJson = payload.toString()
+        )
+    )
+    RepaymentOutboxScheduler.enqueue(context)
+}
 
 @Composable
 fun BremCustomerRepaymentPanel(
@@ -46,6 +78,7 @@ fun BremCustomerRepaymentPanel(
     onMessage: (String) -> Unit,
     onRefresh: () -> Unit
 ) {
+    val context = LocalContext.current
     val accepted = offers.filter { it.optString("status") == "ACCEPTED" }
     var selectedLoan by rememberSaveable { mutableStateOf("") }
     var amount by rememberSaveable { mutableStateOf("") }
@@ -130,7 +163,9 @@ fun BremCustomerRepaymentPanel(
                     onClick = {
                         busy = true
                         scope.launch {
+                            var ownerUserId = ""
                             try {
+                                ownerUserId = client.currentSessionUserId()
                                 val loanId = selectedLoan
                                 val submittedAmount = amount.toLong()
                                 val fingerprint = listOf(loanId, submittedAmount.toString(), method, reference.trim(), note.trim()).joinToString("|")
@@ -162,7 +197,34 @@ fun BremCustomerRepaymentPanel(
                                 onRefresh()
                                 onMessage("Ripoti ya malipo imetumwa. Salio halitapungua hadi mtoa huduma athibitishe.")
                             } catch (error: Exception) {
-                                onMessage(error.message ?: "Imeshindikana kutuma ripoti.")
+                                if (ownerUserId.isNotBlank() && isRetryableCloudFailure(error)) {
+                                    val loanId = selectedLoan
+                                    val submittedAmount = amount.toLongOrNull()
+                                    if (submittedAmount != null && submittedAmount > 0L && requestPaidAtIso.isNotBlank()) {
+                                        enqueueRepaymentForSync(
+                                            context = context,
+                                            ownerUserId = ownerUserId,
+                                            requestId = requestId,
+                                            operation = RepaymentOutboxWorker.OP_CUSTOMER_REPORT,
+                                            payload = JSONObject()
+                                                .put("loan_id", loanId)
+                                                .put("amount_minor", submittedAmount)
+                                                .put("paid_at", requestPaidAtIso)
+                                                .put("payment_method", method)
+                                                .put("transaction_reference", reference.trim())
+                                                .put("note", note.trim())
+                                        )
+                                        amount = ""; reference = ""; note = ""
+                                        requestId = java.util.UUID.randomUUID().toString()
+                                        requestFingerprint = ""
+                                        requestPaidAtIso = ""
+                                        onMessage("Mtandao haupatikani. Ripoti imehifadhiwa kwenye simu na itatumwa mtandao utakaporudi.")
+                                    } else {
+                                        onMessage(error.message ?: "Imeshindikana kutuma ripoti.")
+                                    }
+                                } else {
+                                    onMessage(error.message ?: "Imeshindikana kutuma ripoti.")
+                                }
                             } finally { busy = false }
                         }
                     }
@@ -253,6 +315,7 @@ fun BremCustomerRepaymentPanel(
 
 @Composable
 fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
+    val context = LocalContext.current
     if (client == null) {
         Text("Unganisha BREM Cloud ili kusawazisha marejesho.")
         return
@@ -413,7 +476,9 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
             onClick = {
                 scope.launch {
                     busy = true
+                    var ownerUserId = ""
                     try {
+                        ownerUserId = client.currentSessionUserId()
                         val loanId = selectedLoan
                         val amountToRecord = amount.toLong()
                         val fingerprint = listOf(loanId, amountToRecord.toString(), method, reference.trim(), note.trim()).joinToString("|")
@@ -439,7 +504,36 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
                         requestFingerprint = ""
                         requestPaidAtIso = ""
                         refresh()
-                    } catch (error: Exception) { message = error.message ?: "Imeshindikana kurekodi malipo." }
+                    } catch (error: Exception) {
+                        if (ownerUserId.isNotBlank() && isRetryableCloudFailure(error)) {
+                            val loanId = selectedLoan
+                            val amountToRecord = amount.toLongOrNull()
+                            if (amountToRecord != null && amountToRecord > 0L && requestPaidAtIso.isNotBlank()) {
+                                enqueueRepaymentForSync(
+                                    context = context,
+                                    ownerUserId = ownerUserId,
+                                    requestId = requestId,
+                                    operation = RepaymentOutboxWorker.OP_LENDER_REPAYMENT,
+                                    payload = JSONObject()
+                                        .put("loan_id", loanId)
+                                        .put("amount_minor", amountToRecord)
+                                        .put("paid_at", requestPaidAtIso)
+                                        .put("payment_method", method)
+                                        .put("transaction_reference", reference.trim())
+                                        .put("note", note.trim())
+                                )
+                                amount = ""; reference = ""; note = ""
+                                requestId = java.util.UUID.randomUUID().toString()
+                                requestFingerprint = ""
+                                requestPaidAtIso = ""
+                                message = "Mtandao haupatikani. Malipo yamehifadhiwa kwenye simu na yatasawazishwa mtandao utakaporudi."
+                            } else {
+                                message = error.message ?: "Imeshindikana kurekodi malipo."
+                            }
+                        } else {
+                            message = error.message ?: "Imeshindikana kurekodi malipo."
+                        }
+                    }
                     finally { busy = false }
                 }
             }

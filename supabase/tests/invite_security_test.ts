@@ -1,4 +1,5 @@
 import {
+  isStaleInviteClaim,
   isValidInviteToken,
   isValidPassword,
   randomHex,
@@ -28,4 +29,16 @@ Deno.test("SHA-256 helper returns the known empty-string digest", async () => {
   if (digest !== "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855") {
     throw new Error("SHA-256 digest did not match the known value");
   }
+});
+
+Deno.test("stale invitation claims can be recovered but fresh or invalid claims cannot", () => {
+  const now = Date.parse("2026-12-08T12:00:00.000Z");
+  if (!isStaleInviteClaim("2026-12-08T11:49:59.999Z", now)) {
+    throw new Error("Claim older than the lease was not marked stale");
+  }
+  if (isStaleInviteClaim("2026-12-08T11:50:00.001Z", now)) {
+    throw new Error("Fresh claim was incorrectly marked stale");
+  }
+  if (isStaleInviteClaim(null, now)) throw new Error("Missing claim timestamp was accepted");
+  if (isStaleInviteClaim("not-a-date", now)) throw new Error("Invalid claim timestamp was accepted");
 });

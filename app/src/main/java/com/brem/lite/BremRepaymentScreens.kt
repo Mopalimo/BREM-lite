@@ -295,7 +295,7 @@ fun BremCloudLenderRepaymentPanel(client: BremCloudClient?) {
                 .onFailure {
                     if (selectedLoan == loanId) {
                         history = emptyList()
-                        onMessage(it.message ?: "Imeshindikana kupakia historia.")
+                        message = it.message ?: "Imeshindikana kupakia historia."
                     }
                 }
         }

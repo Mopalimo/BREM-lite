@@ -35,7 +35,7 @@ begin
   if p_client_request_id is null then
     raise exception 'A request ID is required.' using errcode = '22023';
   end if;
-  if p_payment_method not in ('CASH','MPESA','AIRTEL_MONEY','TIGO_PESA','HALOPESA','OTHER') then
+  if p_payment_method is null or p_payment_method not in ('CASH','MPESA','AIRTEL_MONEY','TIGO_PESA','HALOPESA','OTHER') then
     raise exception 'Invalid payment method.' using errcode = '22023';
   end if;
   if p_payment_method <> 'CASH' and v_reference is null then
@@ -51,6 +51,13 @@ begin
   if not found or v_loan.status <> 'ACCEPTED' then
     raise exception 'Accepted loan not found for this lender.' using errcode = '42501';
   end if;
+
+  -- Serialize request-key checks across all loans belonging to this customer.
+  -- The unique index remains the final database-level duplicate guard.
+  perform 1
+  from public.brem_customers
+  where id = v_loan.customer_id
+  for update;
 
   select * into v_existing
   from public.brem_repayment_reports

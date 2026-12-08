@@ -325,6 +325,10 @@ class BremCloudClient(context: Context) {
         return request("GET", "/auth/v1/user", accessToken = session.accessToken)
     }
 
+    /** Stable authenticated account ID used to scope device-local queued actions. */
+    suspend fun currentSessionUserId(): String = requireSession().userId
+
+
     suspend fun refreshSessionIfNeeded(): BremCloudSession? {
         val saved = vault.read() ?: return null
         val expiry = saved.optLong("expires_at", 0L)

@@ -84,8 +84,8 @@ interface RepaymentDao {
 
 @Dao
 interface RepaymentOutboxDao {
-    @Query("SELECT * FROM repayment_outbox WHERE state = 'PENDING' ORDER BY createdAt ASC")
-    suspend fun pending(): List<RepaymentOutboxEntity>
+    @Query("SELECT * FROM repayment_outbox WHERE state = 'PENDING' AND ownerUserId = :ownerUserId ORDER BY createdAt ASC")
+    suspend fun pendingForOwner(ownerUserId: String): List<RepaymentOutboxEntity>
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun enqueue(item: RepaymentOutboxEntity): Long
@@ -161,6 +161,7 @@ abstract class BremDatabase : RoomDatabase() {
                     CREATE TABLE IF NOT EXISTS repayment_outbox (
                         requestId TEXT NOT NULL,
                         operation TEXT NOT NULL,
+                        ownerUserId TEXT NOT NULL,
                         payloadJson TEXT NOT NULL,
                         createdAt INTEGER NOT NULL,
                         attempts INTEGER NOT NULL,

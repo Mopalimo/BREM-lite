@@ -471,8 +471,15 @@ private fun LenderHome(
                                     modifier = Modifier.size(24.dp)
                                 )
                                 Text(item.first, color = muted, fontSize = 12.sp, maxLines = 2)
-                                Text(item.second, color = if (item.second.endsWith("0") || item.second == "0") Color(0xFF64748B) else mainText,
-                                    fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                val isZero = when (item.third) {
+                                    0 -> outstanding == 0L
+                                    1 -> totalRepayments == 0L
+                                    2 -> interestTotal == 0L
+                                    else -> customers.isEmpty()
+                                }
+                                Text(item.second, color = if (isZero) Color(0xFF64748B) else mainText,
+                                    fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                                    style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"))
                             }
                         }
                     }
@@ -757,7 +764,7 @@ private fun PerformanceGraphCard(
                 drawSeries(points.map { it.loans }, Color(0xFF2563EB))
                 drawSeries(points.map { it.repayments }, Color(0xFF0E9F6E))
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 points.forEach { point ->
                     Text(point.label, color = Color(0xFF94A3B8), fontSize = 12.sp, maxLines = 1)
                 }

@@ -511,7 +511,7 @@ private fun LenderHome(
             CustomerRecordsPanel(database, sw, cloudClient)
         }
 
-        Text(if (sw) "Mikopo ya karibuni" else "Recent loans", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text(if (sw) "Mikopo ya karibuni" else "Recent loans", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = panel)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

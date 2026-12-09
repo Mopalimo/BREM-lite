@@ -412,7 +412,7 @@ private fun LenderHome(
         ) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF0C2940) else Color(0xFFF1F4F7)), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder)) {
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = if (LocalBremDark.current) Color(0xFF0C2940) else Color(0xFFF1F4F7)), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder)) {
                     Text("♙+", Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = green, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {

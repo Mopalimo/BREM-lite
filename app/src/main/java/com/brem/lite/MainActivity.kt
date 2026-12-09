@@ -614,7 +614,7 @@ private fun PerformanceGraphCard(
                         strokeWidth = 1.dp.toPx()
                     )
                 }
-                fun drawSeries(values: List<Long>, color: Color) {
+                fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSeries(values: List<Long>, color: Color) {
                     if (values.isEmpty()) return
                     val path = Path()
                     val dx = if (values.size <= 1) 0f else (right - left) / (values.size - 1)

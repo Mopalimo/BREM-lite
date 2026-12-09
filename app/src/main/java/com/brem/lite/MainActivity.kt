@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,6 +41,41 @@ import kotlinx.coroutines.flow.flowOf
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
+
+
+private fun DrawScope.drawPerformanceSeries(
+    values: List<Long>,
+    color: Color,
+    left: Float,
+    right: Float,
+    bottom: Float,
+    maxValue: Float,
+    chartHeight: Float
+) {
+    if (values.isEmpty()) return
+    val path = Path()
+    val dx = if (values.size <= 1) 0f else (right - left) / (values.size - 1)
+    values.forEachIndexed { index, value ->
+        val x = left + dx * index
+        val y = bottom - (value.toFloat() / maxValue) * chartHeight
+        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    drawPath(
+        path = path,
+        color = color,
+        style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 3.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+    )
+    values.forEachIndexed { index, value ->
+        val x = left + dx * index
+        val y = bottom - (value.toFloat() / maxValue) * chartHeight
+        drawCircle(color = Navy, radius = 5.dp.toPx(), center = Offset(x, y))
+        drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x, y))
+    }
+}
 
 private val LocalBremDark = compositionLocalOf { false }
 private val Navy: Color @Composable get() = if (LocalBremDark.current) Color(0xFFE7EEF7) else Color(0xFF10243A)
@@ -614,33 +650,8 @@ private fun PerformanceGraphCard(
                         strokeWidth = 1.dp.toPx()
                     )
                 }
-                fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSeries(values: List<Long>, color: Color) {
-                    if (values.isEmpty()) return
-                    val path = Path()
-                    val dx = if (values.size <= 1) 0f else (right - left) / (values.size - 1)
-                    values.forEachIndexed { index, value ->
-                        val x = left + dx * index
-                        val y = bottom - (value.toFloat() / maxValue) * chartHeight
-                        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                    }
-                    drawPath(
-                        path = path,
-                        color = color,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = 3.dp.toPx(),
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                            join = androidx.compose.ui.graphics.StrokeJoin.Round
-                        )
-                    )
-                    values.forEachIndexed { index, value ->
-                        val x = left + dx * index
-                        val y = bottom - (value.toFloat() / maxValue) * chartHeight
-                        drawCircle(color = Navy, radius = 5.dp.toPx(), center = Offset(x, y))
-                        drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x, y))
-                    }
-                }
-                drawSeries(points.map { it.loans }, Color(0xFF2563EB))
-                drawSeries(points.map { it.repayments }, Color(0xFF0E9F6E))
+                drawPerformanceSeries(points.map { it.loans }, Color(0xFF2563EB), left, right, bottom, maxValue, chartHeight)
+                drawPerformanceSeries(points.map { it.repayments }, Color(0xFF0E9F6E), left, right, bottom, maxValue, chartHeight)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 points.forEach { point ->

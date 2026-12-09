@@ -47,7 +47,8 @@ private val Emerald: Color @Composable get() = if (LocalBremDark.current) Color(
 private val Canvas: Color @Composable get() = if (LocalBremDark.current) Color(0xFF0B1420) else Color(0xFFE9EDF2)
 private val Muted: Color @Composable get() = if (LocalBremDark.current) Color(0xFFA6B4C5) else Color(0xFF687789)
 private val Amber: Color @Composable get() = if (LocalBremDark.current) Color(0xFFF0C36D) else Color(0xFFB7791F)
-private val CardSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF142235) else Color.White
+private val CardSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF183653) else Color.White
+private val CardBorder: Color @Composable get() = if (LocalBremDark.current) Color(0xFF4F9DD4) else Color(0xFFC4CDD8)
 private val NoticeSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF17372F) else Color(0xFFEAF5F0)
 
 class MainActivity : AppCompatActivity() {
@@ -278,9 +279,9 @@ private fun LenderHome(
                 loan.termValue, LoanTermUnit.valueOf(loan.termUnit)).totalPayable - loan.principalMinor).coerceAtLeast(0L)
         }.getOrDefault(0L)
     }
-    val panel = Color(0xFF111E3C)
-    val muted = Color(0xFFA8B5D0)
-    val green = Color(0xFF12C46A)
+    val panel = CardSurface
+    val muted = Muted
+    val green = Emerald
     val gold = Color(0xFFD4AF37)
     fun money(value: Long) = "TSh " + "%,d".format(value)
 
@@ -349,7 +350,9 @@ private fun LenderHome(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { item ->
                         Card(Modifier.weight(1f), shape = RoundedCornerShape(17.dp),
-                            colors = CardDefaults.cardColors(containerColor = panel)) {
+                            colors = CardDefaults.cardColors(containerColor = panel),
+                            border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(item.third, color = green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                                 Text(item.first, color = muted, fontSize = 11.sp)
@@ -386,7 +389,9 @@ private fun LenderHome(
                     onClick = { onNavigate(item.third) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(17.dp),
-                    colors = CardDefaults.cardColors(containerColor = panel)
+                    colors = CardDefaults.cardColors(containerColor = panel),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -402,11 +407,12 @@ private fun LenderHome(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = panel),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF24543F))
+            border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF073A2B))) {
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = if (darkMode) Color(0xFF0C2940) else Color(0xFFF1F4F7)), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder)) {
                     Text("♙+", Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = green, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -547,8 +553,9 @@ private fun PerformanceGraphCard(
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -556,8 +563,8 @@ private fun PerformanceGraphCard(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(if (sw) "Mwenendo wa fedha" else "Financial performance", color = Color(0xFF10243A), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(if (sw) "Mikopo na marejesho" else "Loans and repayments", color = Color(0xFF687789), fontSize = 11.sp)
+                    Text(if (sw) "Mwenendo wa fedha" else "Financial performance", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Mikopo na marejesho" else "Loans and repayments", color = Muted, fontSize = 11.sp)
                 }
                 Text("LIVE", color = Color(0xFF0E8A50), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -1070,7 +1077,9 @@ private fun PaymentReviewPreview(sw: Boolean, database: com.brem.lite.data.local
                 Card(
                     Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Canvas)
+                    colors = CardDefaults.cardColors(containerColor = CardSurface),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(customer?.fullName ?: "Loan #${report.loanId}", color = Navy, fontWeight = FontWeight.Bold)
@@ -1144,7 +1153,7 @@ private fun PaymentReviewPreview(sw: Boolean, database: com.brem.lite.data.local
 
 @Composable
 private fun FormCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder), elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text(subtitle, color = Muted, fontSize = 13.sp)
@@ -1181,7 +1190,7 @@ private fun NoticeCard(message: String) {
 
 @Composable
 private fun InfoCard(title: String, detail: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(title, color = Muted, fontSize = 12.sp)
             Text(detail, color = Navy, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -1217,7 +1226,7 @@ private fun DashboardChoice(label: String, selected: Boolean, modifier: Modifier
 
 @Composable
 private fun DashboardCard(title: String, subtitle: String, items: List<Pair<String, String>>) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface), elevation = CardDefaults.cardElevation(2.dp)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder), elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
         Column(Modifier.padding(18.dp)) {
             Text(title, color = Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))

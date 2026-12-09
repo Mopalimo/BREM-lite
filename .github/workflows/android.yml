@@ -39,7 +39,7 @@ jobs:
       # Optional signed release build. The private keystore is supplied as a GitHub Actions secret,
       # decoded only into the ephemeral runner, and never committed to the repository.
       - name: Build signed release APK (when signing secrets are configured)
-        if: env.BREM_RELEASE_KEYSTORE_BASE64 != '' && env.BREM_RELEASE_STORE_PASSWORD != '' && env.BREM_RELEASE_KEY_ALIAS != '' && env.BREM_RELEASE_KEY_PASSWORD != ''
+        if: vars.BREM_RELEASE_SIGNING_ENABLED == 'true'
         run: |
           echo "$BREM_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/brem-release-key.jks"
           BREM_RELEASE_STORE_FILE="$RUNNER_TEMP/brem-release-key.jks" gradle --no-daemon :app:assembleRelease
@@ -51,7 +51,7 @@ jobs:
           BREM_SUPABASE_URL: ${{ secrets.BREM_SUPABASE_URL }}
           BREM_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.BREM_SUPABASE_PUBLISHABLE_KEY }}
       - name: Upload signed release APK
-        if: env.BREM_RELEASE_KEYSTORE_BASE64 != '' && env.BREM_RELEASE_STORE_PASSWORD != '' && env.BREM_RELEASE_KEY_ALIAS != '' && env.BREM_RELEASE_KEY_PASSWORD != ''
+        if: vars.BREM_RELEASE_SIGNING_ENABLED == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: brem-lite-release-${{ github.run_number }}

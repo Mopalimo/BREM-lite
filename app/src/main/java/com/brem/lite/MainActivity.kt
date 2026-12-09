@@ -325,15 +325,17 @@ private fun LenderHome(
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF15336F))
+            colors = CardDefaults.cardColors(containerColor = panel),
+            border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (sw) "Salio la kukusanya" else "Outstanding collection", color = Color(0xFFD2DDF1), fontSize = 14.sp)
-                Text(money(outstanding), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
-                HorizontalDivider(color = Color(0xFF38517D))
+                Text(if (sw) "Salio la kukusanya" else "Outstanding collection", color = muted, fontSize = 14.sp)
+                Text(money(outstanding), color = Navy, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
+                HorizontalDivider(color = CardBorder)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (sw) "Mikopo hai: $activeLoans" else "Active loans: $activeLoans", color = Color(0xFFD2DDF1), fontSize = 12.sp)
-                    Text(if (sw) "Ofa: $waitingOffers" else "Offers: $waitingOffers", color = Color(0xFFD2DDF1), fontSize = 12.sp)
+                    Text(if (sw) "Mikopo hai: $activeLoans" else "Active loans: $activeLoans", color = muted, fontSize = 12.sp)
+                    Text(if (sw) "Ofa: $waitingOffers" else "Offers: $waitingOffers", color = muted, fontSize = 12.sp)
                 }
             }
         }
@@ -356,7 +358,7 @@ private fun LenderHome(
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(item.third, color = green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                                 Text(item.first, color = muted, fontSize = 11.sp)
-                                Text(item.second, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text(item.second, color = Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -396,7 +398,7 @@ private fun LenderHome(
                     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(item.second, color = green, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Text(item.first, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(item.first, color = Navy, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -416,7 +418,7 @@ private fun LenderHome(
                     Text("♙+", Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = green, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (sw) "Sajili Mteja Mpya" else "Register New Customer", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Sajili Mteja Mpya" else "Register New Customer", color = Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(if (sw) "Ongeza mteja na umfungulie akaunti" else "Add a customer and create their account", color = muted, fontSize = 12.sp)
                 }
                 Text("›", color = green, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -428,20 +430,22 @@ private fun LenderHome(
 
         Text(if (sw) "Mikopo ya karibuni" else "Recent loans", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = panel)) {
+            colors = CardDefaults.cardColors(containerColor = panel),
+            border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (loans.isEmpty()) {
                     Text("—", color = muted, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text(if (sw) "Hakuna mikopo bado" else "No loans yet", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (sw) "Hakuna mikopo bado" else "No loans yet", color = Navy, fontWeight = FontWeight.SemiBold)
                     Text(if (sw) "Mikopo utakayoitoa itaonekana hapa." else "Loans you issue will appear here.", color = muted, fontSize = 12.sp)
                 } else {
                     loans.take(5).forEach { loan ->
                         val customer = customers.firstOrNull { it.id == loan.customerId }
                         Text(customer?.fullName ?: (if (sw) "Mteja #${loan.customerId}" else "Customer #${loan.customerId}"),
-                            color = Color.White, fontWeight = FontWeight.SemiBold)
+                            color = Navy, fontWeight = FontWeight.SemiBold)
                         Text("${money(loan.principalMinor)} • ${loan.termValue} ${loan.termUnit.lowercase()} • ${loan.acceptanceStatus}",
                             color = muted, fontSize = 12.sp)
-                        HorizontalDivider(color = Color(0xFF26385D))
+                        HorizontalDivider(color = CardBorder)
                     }
                 }
             }

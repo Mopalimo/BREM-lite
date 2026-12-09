@@ -635,7 +635,7 @@ private fun PerformanceGraphCard(
                     values.forEachIndexed { index, value ->
                         val x = left + dx * index
                         val y = bottom - (value.toFloat() / maxValue) * chartHeight
-                        drawCircle(color = Color.White, radius = 5.dp.toPx(), center = Offset(x, y))
+                        drawCircle(color = Navy, radius = 5.dp.toPx(), center = Offset(x, y))
                         drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x, y))
                     }
                 }

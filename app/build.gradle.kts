@@ -12,6 +12,19 @@ val bremSupabaseUrl = providers.gradleProperty("BREM_SUPABASE_URL").orNull?.take
 val bremSupabaseKey = providers.gradleProperty("BREM_SUPABASE_PUBLISHABLE_KEY").orNull?.takeIf { it.isNotBlank() }
     ?: providers.environmentVariable("BREM_SUPABASE_PUBLISHABLE_KEY").orNull?.takeIf { it.isNotBlank() }
     ?: "sb_publishable_SRXmaLg2VJEVrh2miCLh_A_PnNqhWqi"
+// Release signing is opt-in and reads secrets only from local Gradle properties or environment variables.
+val releaseStoreFile = providers.gradleProperty("BREM_RELEASE_STORE_FILE").orNull
+    ?: providers.environmentVariable("BREM_RELEASE_STORE_FILE").orNull
+val releaseStorePassword = providers.gradleProperty("BREM_RELEASE_STORE_PASSWORD").orNull
+    ?: providers.environmentVariable("BREM_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAlias = providers.gradleProperty("BREM_RELEASE_KEY_ALIAS").orNull
+    ?: providers.environmentVariable("BREM_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPassword = providers.gradleProperty("BREM_RELEASE_KEY_PASSWORD").orNull
+    ?: providers.environmentVariable("BREM_RELEASE_KEY_PASSWORD").orNull
+val hasReleaseSigning = listOf(
+    releaseStoreFile, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
+).all { !it.isNullOrBlank() }
+
 fun buildConfigString(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
@@ -26,9 +39,25 @@ android {
         buildConfigField("String", "BREM_SUPABASE_URL", buildConfigString(bremSupabaseUrl))
         buildConfigField("String", "BREM_SUPABASE_PUBLISHABLE_KEY", buildConfigString(bremSupabaseKey))
     }
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = file(requireNotNull(releaseStoreFile))
+                storePassword = requireNotNull(releaseStorePassword)
+                keyAlias = requireNotNull(releaseKeyAlias)
+                keyPassword = requireNotNull(releaseKeyPassword)
+            }
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+    buildTypes {
+        getByName("release") {
+            // Without credentials the release variant remains unsigned; never fall back to debug signing.
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

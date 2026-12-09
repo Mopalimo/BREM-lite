@@ -339,6 +339,16 @@ class BremCloudClient(context: Context) {
     /** Stable authenticated account ID used to scope device-local queued actions. */
     suspend fun currentSessionUserId(): String = requireSession().userId
 
+    /** Checks lender membership through the authenticated user's own RLS-protected profile row. */
+    suspend fun hasLenderProfile(): Boolean {
+        val session = requireSession()
+        val rows = requestArray(
+            "/rest/v1/brem_lenders?select=user_id&user_id=eq.${session.userId}&limit=1",
+            session.accessToken
+        )
+        return rows.length() > 0
+    }
+
 
     suspend fun refreshSessionIfNeeded(): BremCloudSession? {
         val saved = vault.read() ?: return null

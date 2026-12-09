@@ -29,11 +29,36 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
+      - name: Run JVM unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
         env:
           BREM_SUPABASE_URL: ${{ secrets.BREM_SUPABASE_URL }}
           BREM_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.BREM_SUPABASE_PUBLISHABLE_KEY }}
+      # Optional signed release build. The private keystore is supplied as a GitHub Actions secret,
+      # decoded only into the ephemeral runner, and never committed to the repository.
+      - name: Build signed release APK (when signing secrets are configured)
+        if: vars.BREM_RELEASE_SIGNING_ENABLED == 'true'
+        run: |
+          echo "$BREM_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/brem-release-key.jks"
+          BREM_RELEASE_STORE_FILE="$RUNNER_TEMP/brem-release-key.jks" gradle --no-daemon :app:assembleRelease
+        env:
+          BREM_RELEASE_KEYSTORE_BASE64: ${{ secrets.BREM_RELEASE_KEYSTORE_BASE64 }}
+          BREM_RELEASE_STORE_PASSWORD: ${{ secrets.BREM_RELEASE_STORE_PASSWORD }}
+          BREM_RELEASE_KEY_ALIAS: ${{ secrets.BREM_RELEASE_KEY_ALIAS }}
+          BREM_RELEASE_KEY_PASSWORD: ${{ secrets.BREM_RELEASE_KEY_PASSWORD }}
+          BREM_SUPABASE_URL: ${{ secrets.BREM_SUPABASE_URL }}
+          BREM_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.BREM_SUPABASE_PUBLISHABLE_KEY }}
+      - name: Upload signed release APK
+        if: vars.BREM_RELEASE_SIGNING_ENABLED == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: brem-lite-release-${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload debug APK and Room schema
         uses: actions/upload-artifact@v4
         with:

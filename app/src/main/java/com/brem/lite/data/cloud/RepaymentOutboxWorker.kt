@@ -11,7 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.brem.lite.BremLiteApplication
 import com.brem.lite.data.local.RepaymentOutboxEntity
-import com.brem.lite.data.cloud.syncCloudRepaymentReports
+import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -49,7 +49,8 @@ class RepaymentOutboxWorker(
         val client = BremCloudClient(applicationContext)
         val ownerUserId = try {
             client.currentSessionUserId()
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             return Result.retry()
         }
 
@@ -58,6 +59,7 @@ class RepaymentOutboxWorker(
                 replay(client, item)
                 dao.markSynced(item.requestId)
             } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 val attempts = item.attempts + 1
                 val message = error.message?.take(500) ?: "Cloud sync failed."
                 val code = (error as? BremCloudException)?.httpCode
@@ -80,7 +82,41 @@ class RepaymentOutboxWorker(
                 if (!permanentClientError) return Result.retry()
             }
         }
-        runCatching { syncCloudRepaymentReports(database, client) }
+
+        // Repayment reports are shared across the lender/customer workflow, but the
+        // local Room reconciliation endpoint is lender-scoped. Calling it from a
+        // customer session returns an authorization error and would retry forever
+        // even after every customer outbox item had been uploaded successfully.
+        val (role, hasLenderProfile) = try {
+            val metadata = client.currentUser().optJSONObject("app_metadata")
+            val currentRole = metadata?.optString("brem_role").orEmpty()
+            // Existing lender accounts may predate explicit brem_role metadata.
+            // Verify their own lender profile through RLS before using the fallback.
+            val verifiedLender = currentRole.isBlank() && client.hasLenderProfile()
+            currentRole to verifiedLender
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            return Result.retry()
+        }
+
+        when {
+            shouldReconcileLenderRepaymentCache(role, hasLenderProfile) -> {
+                try {
+                    // A reconnect should refresh customer and loan records as well as repayments.
+                    syncCloudLenderCustomersAndLoans(database, client)
+                    syncCloudRepaymentReports(database, client)
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    // Do not report success while lender cloud-to-local reconciliation is incomplete.
+                    return Result.retry()
+                }
+            }
+            role == "customer" -> {
+                // Customer screens read their own reports from Supabase directly.
+                // Their successful outbox uploads do not need lender-side Room reconciliation.
+            }
+            else -> return Result.retry()
+        }
         return Result.success()
     }
 

@@ -5,6 +5,7 @@ import android.content.Intent
 import com.brem.lite.data.cloud.BremCloudClient
 import com.brem.lite.data.cloud.RepaymentOutboxScheduler
 import com.brem.lite.data.cloud.syncCloudRepaymentReports
+import com.brem.lite.data.cloud.syncCloudLenderCustomersAndLoans
 import com.brem.lite.data.local.LoanInterestCalculator
 import com.brem.lite.data.local.LoanTermUnit
 import com.brem.lite.notifications.LoanReminderScheduler
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -40,13 +42,50 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
 
+
+private fun DrawScope.drawPerformanceSeries(
+    values: List<Long>,
+    color: Color,
+    pointOutlineColor: Color,
+    left: Float,
+    right: Float,
+    bottom: Float,
+    maxValue: Float,
+    chartHeight: Float
+) {
+    if (values.isEmpty()) return
+    val path = Path()
+    val dx = if (values.size <= 1) 0f else (right - left) / (values.size - 1)
+    values.forEachIndexed { index, value ->
+        val x = left + dx * index
+        val y = bottom - (value.toFloat() / maxValue) * chartHeight
+        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    drawPath(
+        path = path,
+        color = color,
+        style = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 3.dp.toPx(),
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round
+        )
+    )
+    values.forEachIndexed { index, value ->
+        val x = left + dx * index
+        val y = bottom - (value.toFloat() / maxValue) * chartHeight
+        drawCircle(color = pointOutlineColor, radius = 5.dp.toPx(), center = Offset(x, y))
+        drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x, y))
+    }
+}
+
 private val LocalBremDark = compositionLocalOf { false }
 private val Navy: Color @Composable get() = if (LocalBremDark.current) Color(0xFFE7EEF7) else Color(0xFF10243A)
 private val Emerald: Color @Composable get() = if (LocalBremDark.current) Color(0xFF52D6A5) else Color(0xFF159B70)
-private val Canvas: Color @Composable get() = if (LocalBremDark.current) Color(0xFF0B1420) else Color(0xFFF4F6F8)
+private val Canvas: Color @Composable get() = if (LocalBremDark.current) Color(0xFF0B1420) else Color(0xFFE9EDF2)
 private val Muted: Color @Composable get() = if (LocalBremDark.current) Color(0xFFA6B4C5) else Color(0xFF687789)
 private val Amber: Color @Composable get() = if (LocalBremDark.current) Color(0xFFF0C36D) else Color(0xFFB7791F)
-private val CardSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF142235) else Color.White
+private val CardSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF183653) else Color.White
+private val CardBorder: Color @Composable get() = if (LocalBremDark.current) Color(0xFF4F9DD4) else Color(0xFFC4CDD8)
 private val NoticeSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF17372F) else Color(0xFFEAF5F0)
 
 class MainActivity : AppCompatActivity() {
@@ -79,7 +118,7 @@ class MainActivity : AppCompatActivity() {
             ) else lightColorScheme(
                 primary = Color(0xFF159B70),
                 onPrimary = CardSurface,
-                background = Color(0xFFF4F6F8),
+                background = Color(0xFFE9EDF2),
                 surface = CardSurface,
                 onSurface = Color(0xFF10243A),
                 onBackground = Color(0xFF10243A)
@@ -153,7 +192,7 @@ fun BremLiteStartScreen(
     var previewNotice by rememberSaveable { mutableStateOf("") }
     val sw = language == "sw"
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFE9EDF2))) {
+    Column(Modifier.fillMaxSize().background(Canvas)) {
         Row(
             Modifier.fillMaxWidth().background(Color(0xFF070F25)).padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -277,9 +316,9 @@ private fun LenderHome(
                 loan.termValue, LoanTermUnit.valueOf(loan.termUnit)).totalPayable - loan.principalMinor).coerceAtLeast(0L)
         }.getOrDefault(0L)
     }
-    val panel = Color(0xFF111E3C)
-    val muted = Color(0xFFA8B5D0)
-    val green = Color(0xFF12C46A)
+    val panel = CardSurface
+    val muted = Muted
+    val green = Emerald
     val gold = Color(0xFFD4AF37)
     fun money(value: Long) = "TSh " + "%,d".format(value)
 
@@ -311,102 +350,8 @@ private fun LenderHome(
     LaunchedEffect(cloudClient) {
         if (cloudClient != null && cloudClient.isConfigured) {
             try {
-            // Reconcile lender-owned customers first so every imported offer has a local FK target.
-            val cloudCustomers = cloudClient.lenderCustomers()
-            for (index in 0 until cloudCustomers.length()) {
-                val remote = cloudCustomers.optJSONObject(index) ?: continue
-                val cloudId = remote.optString("id")
-                val fullName = remote.optString("full_name").trim()
-                val phone = remote.optString("phone").trim()
-                val code = remote.optString("customer_code").trim()
-                if (cloudId.isBlank() || fullName.isBlank() || phone.isBlank()) continue
-                val createdAt = remote.optString("created_at").takeIf { it.isNotBlank() }
-                    ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
-                    ?: System.currentTimeMillis()
-                val byCloudId = database.customerDao().findByCloudCustomerId(cloudId)
-                if (byCloudId != null) {
-                    database.customerDao().updateCloudCustomer(byCloudId.id, fullName, phone, cloudId, code)
-                } else {
-                    val byPhone = database.customerDao().findByPhone(phone)
-                    if (byPhone != null) {
-                        // Attach an existing local customer only if it is not linked to another cloud identity.
-                        if (byPhone.cloudCustomerId.isBlank() || byPhone.cloudCustomerId == cloudId) {
-                            database.customerDao().updateCloudCustomer(byPhone.id, fullName, phone, cloudId, code)
-                        }
-                    } else {
-                        database.customerDao().insert(
-                            com.brem.lite.data.local.CustomerEntity(
-                                fullName = fullName, phone = phone, cloudCustomerId = cloudId,
-                                customerCode = code, createdAt = createdAt
-                            )
-                        )
-                    }
-                }
-            }
-
-            // Import offers created on another lender device and reconcile customer decisions.
-            val cloudOffers = cloudClient.lenderLoanOffers()
-            for (index in 0 until cloudOffers.length()) {
-                val offer = cloudOffers.optJSONObject(index) ?: continue
-                val cloudId = offer.optString("id")
-                val status = offer.optString("status")
-                val cloudCustomerId = offer.optString("customer_id")
-                if (cloudId.isBlank() || cloudCustomerId.isBlank() ||
-                    status !in listOf("PENDING_CUSTOMER", "ACCEPTED", "DECLINED")) continue
-                val customer = database.customerDao().findByCloudCustomerId(cloudCustomerId) ?: continue
-                val respondedAt = offer.optString("responded_at").takeIf { it.isNotBlank() }
-                    ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
-                val existingLoan = database.loanDao().findByCloudLoanId(cloudId)
-                if (existingLoan != null) {
-                    if (status != "PENDING_CUSTOMER") {
-                        database.loanDao().syncCloudResponse(cloudId, status, respondedAt,
-                            offer.optString("customer_response_note"))
-                    }
-                    continue
-                }
-
-                val terms = offer.optJSONObject("terms_snapshot") ?: continue
-                val principal = terms.optLong("principal_minor", 0L)
-                val interestBps = terms.optInt("monthly_interest_basis_points", -1)
-                val termValue = terms.optInt("term_value", 0)
-                val termUnit = terms.optString("term_unit")
-                if (principal <= 0L || interestBps < 0 || termValue <= 0 ||
-                    termUnit !in listOf("DAYS", "WEEKS", "MONTHS", "YEARS")) continue
-                val issuedAt = terms.optString("issued_at").takeIf { it.isNotBlank() }
-                    ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: continue
-                val dueAt = terms.optString("due_at").takeIf { it.isNotBlank() }
-                    ?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() } ?: continue
-                if (dueAt <= issuedAt) continue
-                val months = when (termUnit) {
-                    "DAYS" -> ((termValue + 29) / 30).coerceAtLeast(1)
-                    "WEEKS" -> ((termValue * 7 + 29) / 30).coerceAtLeast(1)
-                    "MONTHS" -> termValue
-                    else -> termValue * 12
-                }
-                val method = terms.optString("disbursement_method", "CASH")
-                    .takeIf { it in listOf("CASH", "MPESA", "AIRTEL_MONEY", "TIGO_PESA", "HALOPESA", "OTHER") }
-                    ?: "CASH"
-                database.loanDao().insert(
-                    com.brem.lite.data.local.LoanEntity(
-                        customerId = customer.id,
-                        principalMinor = principal,
-                        monthlyInterestBasisPoints = interestBps,
-                        issuedAt = issuedAt,
-                        termMonths = months,
-                        notes = terms.optString("notes"),
-                        termValue = termValue,
-                        termUnit = termUnit,
-                        dueAt = dueAt,
-                        disbursementMethod = method,
-                        acceptanceStatus = status,
-                        customerAcceptedAt = respondedAt,
-                        customerResponseNote = offer.optString("customer_response_note"),
-                        serviceProviderPhone = terms.optString("service_provider_phone"),
-                        cloudLoanId = cloudId
-                    )
-                )
-            }
-            syncCloudRepaymentReports(database, cloudClient)
+                syncCloudLenderCustomersAndLoans(database, cloudClient)
+                syncCloudRepaymentReports(database, cloudClient)
             } catch (error: Exception) {
                 android.util.Log.w("BremCloudSync", "Cloud-to-local sync did not complete.", error)
             }
@@ -417,15 +362,17 @@ private fun LenderHome(
         Card(
             Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF15336F))
+            colors = CardDefaults.cardColors(containerColor = panel),
+            border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (sw) "Salio la kukusanya" else "Outstanding collection", color = Color(0xFFD2DDF1), fontSize = 14.sp)
-                Text(money(outstanding), color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
-                HorizontalDivider(color = Color(0xFF38517D))
+                Text(if (sw) "Salio la kukusanya" else "Outstanding collection", color = muted, fontSize = 14.sp)
+                Text(money(outstanding), color = Navy, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold)
+                HorizontalDivider(color = CardBorder)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (sw) "Mikopo hai: $activeLoans" else "Active loans: $activeLoans", color = Color(0xFFD2DDF1), fontSize = 12.sp)
-                    Text(if (sw) "Ofa: $waitingOffers" else "Offers: $waitingOffers", color = Color(0xFFD2DDF1), fontSize = 12.sp)
+                    Text(if (sw) "Mikopo hai: $activeLoans" else "Active loans: $activeLoans", color = muted, fontSize = 12.sp)
+                    Text(if (sw) "Ofa: $waitingOffers" else "Offers: $waitingOffers", color = muted, fontSize = 12.sp)
                 }
             }
         }
@@ -442,11 +389,13 @@ private fun LenderHome(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { item ->
                         Card(Modifier.weight(1f), shape = RoundedCornerShape(17.dp),
-                            colors = CardDefaults.cardColors(containerColor = panel)) {
+                            colors = CardDefaults.cardColors(containerColor = panel),
+                            border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                                 Text(item.third, color = green, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                                 Text(item.first, color = muted, fontSize = 11.sp)
-                                Text(item.second, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                Text(item.second, color = Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -479,12 +428,14 @@ private fun LenderHome(
                     onClick = { onNavigate(item.third) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(17.dp),
-                    colors = CardDefaults.cardColors(containerColor = panel)
+                    colors = CardDefaults.cardColors(containerColor = panel),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 5.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                         Text(item.second, color = green, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                        Text(item.first, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                        Text(item.first, color = Navy, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -495,15 +446,16 @@ private fun LenderHome(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
             colors = CardDefaults.cardColors(containerColor = panel),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF24543F))
+            border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
         ) {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFF073A2B))) {
+                Card(shape = RoundedCornerShape(14.dp), colors = CardDefaults.cardColors(containerColor = if (LocalBremDark.current) Color(0xFF0C2940) else Color(0xFFF1F4F7)), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder)) {
                     Text("♙+", Modifier.padding(horizontal = 13.dp, vertical = 10.dp), color = green, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(if (sw) "Sajili Mteja Mpya" else "Register New Customer", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Sajili Mteja Mpya" else "Register New Customer", color = Navy, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     Text(if (sw) "Ongeza mteja na umfungulie akaunti" else "Add a customer and create their account", color = muted, fontSize = 12.sp)
                 }
                 Text("›", color = green, fontSize = 28.sp, fontWeight = FontWeight.Bold)
@@ -515,20 +467,22 @@ private fun LenderHome(
 
         Text(if (sw) "Mikopo ya karibuni" else "Recent loans", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = panel)) {
+            colors = CardDefaults.cardColors(containerColor = panel),
+            border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+            elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (loans.isEmpty()) {
                     Text("—", color = muted, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text(if (sw) "Hakuna mikopo bado" else "No loans yet", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(if (sw) "Hakuna mikopo bado" else "No loans yet", color = Navy, fontWeight = FontWeight.SemiBold)
                     Text(if (sw) "Mikopo utakayoitoa itaonekana hapa." else "Loans you issue will appear here.", color = muted, fontSize = 12.sp)
                 } else {
                     loans.take(5).forEach { loan ->
                         val customer = customers.firstOrNull { it.id == loan.customerId }
                         Text(customer?.fullName ?: (if (sw) "Mteja #${loan.customerId}" else "Customer #${loan.customerId}"),
-                            color = Color.White, fontWeight = FontWeight.SemiBold)
+                            color = Navy, fontWeight = FontWeight.SemiBold)
                         Text("${money(loan.principalMinor)} • ${loan.termValue} ${loan.termUnit.lowercase()} • ${loan.acceptanceStatus}",
                             color = muted, fontSize = 12.sp)
-                        HorizontalDivider(color = Color(0xFF26385D))
+                        HorizontalDivider(color = CardBorder)
                     }
                 }
             }
@@ -637,11 +591,13 @@ private fun PerformanceGraphCard(
     )
     val totalLoans = points.sumOf { it.loans }
     val totalRepayments = points.sumOf { it.repayments }
+    val chartPointOutlineColor = Navy
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+        elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
     ) {
         Column(
             Modifier.fillMaxWidth().padding(16.dp),
@@ -649,8 +605,8 @@ private fun PerformanceGraphCard(
         ) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(if (sw) "Mwenendo wa fedha" else "Financial performance", color = Color(0xFF10243A), fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(if (sw) "Mikopo na marejesho" else "Loans and repayments", color = Color(0xFF687789), fontSize = 11.sp)
+                    Text(if (sw) "Mwenendo wa fedha" else "Financial performance", color = Navy, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(if (sw) "Mikopo na marejesho" else "Loans and repayments", color = Muted, fontSize = 11.sp)
                 }
                 Text("LIVE", color = Color(0xFF0E8A50), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
             }
@@ -696,33 +652,8 @@ private fun PerformanceGraphCard(
                         strokeWidth = 1.dp.toPx()
                     )
                 }
-                fun drawSeries(values: List<Long>, color: Color) {
-                    if (values.isEmpty()) return
-                    val path = Path()
-                    val dx = if (values.size <= 1) 0f else (right - left) / (values.size - 1)
-                    values.forEachIndexed { index, value ->
-                        val x = left + dx * index
-                        val y = bottom - (value.toFloat() / maxValue) * chartHeight
-                        if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                    }
-                    drawPath(
-                        path = path,
-                        color = color,
-                        style = androidx.compose.ui.graphics.drawscope.Stroke(
-                            width = 3.dp.toPx(),
-                            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-                            join = androidx.compose.ui.graphics.StrokeJoin.Round
-                        )
-                    )
-                    values.forEachIndexed { index, value ->
-                        val x = left + dx * index
-                        val y = bottom - (value.toFloat() / maxValue) * chartHeight
-                        drawCircle(color = Color.White, radius = 5.dp.toPx(), center = Offset(x, y))
-                        drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x, y))
-                    }
-                }
-                drawSeries(points.map { it.loans }, Color(0xFF2563EB))
-                drawSeries(points.map { it.repayments }, Color(0xFF0E9F6E))
+                drawPerformanceSeries(points.map { it.loans }, Color(0xFF2563EB), chartPointOutlineColor, left, right, bottom, maxValue, chartHeight)
+                drawPerformanceSeries(points.map { it.repayments }, Color(0xFF0E9F6E), chartPointOutlineColor, left, right, bottom, maxValue, chartHeight)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 points.forEach { point ->
@@ -1163,7 +1094,9 @@ private fun PaymentReviewPreview(sw: Boolean, database: com.brem.lite.data.local
                 Card(
                     Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = Canvas)
+                    colors = CardDefaults.cardColors(containerColor = CardSurface),
+                    border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(customer?.fullName ?: "Loan #${report.loanId}", color = Navy, fontWeight = FontWeight.Bold)
@@ -1237,7 +1170,7 @@ private fun PaymentReviewPreview(sw: Boolean, database: com.brem.lite.data.local
 
 @Composable
 private fun FormCard(title: String, subtitle: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder), elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, color = Navy, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text(subtitle, color = Muted, fontSize = 13.sp)
@@ -1274,7 +1207,7 @@ private fun NoticeCard(message: String) {
 
 @Composable
 private fun InfoCard(title: String, detail: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Canvas), shape = RoundedCornerShape(14.dp)) {
+    Card(colors = CardDefaults.cardColors(containerColor = CardSurface), shape = RoundedCornerShape(14.dp), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder), elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Text(title, color = Muted, fontSize = 12.sp)
             Text(detail, color = Navy, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -1310,7 +1243,7 @@ private fun DashboardChoice(label: String, selected: Boolean, modifier: Modifier
 
 @Composable
 private fun DashboardCard(title: String, subtitle: String, items: List<Pair<String, String>>) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface), elevation = CardDefaults.cardElevation(2.dp)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = CardSurface), border = androidx.compose.foundation.BorderStroke(2.dp, CardBorder), elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)) {
         Column(Modifier.padding(18.dp)) {
             Text(title, color = Navy, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(4.dp))

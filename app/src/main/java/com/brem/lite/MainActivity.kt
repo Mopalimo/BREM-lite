@@ -46,6 +46,7 @@ import kotlinx.coroutines.launch
 private fun DrawScope.drawPerformanceSeries(
     values: List<Long>,
     color: Color,
+    pointOutlineColor: Color,
     left: Float,
     right: Float,
     bottom: Float,
@@ -72,7 +73,7 @@ private fun DrawScope.drawPerformanceSeries(
     values.forEachIndexed { index, value ->
         val x = left + dx * index
         val y = bottom - (value.toFloat() / maxValue) * chartHeight
-        drawCircle(color = Navy, radius = 5.dp.toPx(), center = Offset(x, y))
+        drawCircle(color = pointOutlineColor, radius = 5.dp.toPx(), center = Offset(x, y))
         drawCircle(color = color, radius = 3.dp.toPx(), center = Offset(x, y))
     }
 }
@@ -590,6 +591,7 @@ private fun PerformanceGraphCard(
     )
     val totalLoans = points.sumOf { it.loans }
     val totalRepayments = points.sumOf { it.repayments }
+    val chartPointOutlineColor = Navy
     Card(
         Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
@@ -650,8 +652,8 @@ private fun PerformanceGraphCard(
                         strokeWidth = 1.dp.toPx()
                     )
                 }
-                drawPerformanceSeries(points.map { it.loans }, Color(0xFF2563EB), left, right, bottom, maxValue, chartHeight)
-                drawPerformanceSeries(points.map { it.repayments }, Color(0xFF0E9F6E), left, right, bottom, maxValue, chartHeight)
+                drawPerformanceSeries(points.map { it.loans }, Color(0xFF2563EB), chartPointOutlineColor, left, right, bottom, maxValue, chartHeight)
+                drawPerformanceSeries(points.map { it.repayments }, Color(0xFF0E9F6E), chartPointOutlineColor, left, right, bottom, maxValue, chartHeight)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 points.forEach { point ->

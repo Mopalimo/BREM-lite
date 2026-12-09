@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 private val LocalBremDark = compositionLocalOf { false }
 private val Navy: Color @Composable get() = if (LocalBremDark.current) Color(0xFFE7EEF7) else Color(0xFF10243A)
 private val Emerald: Color @Composable get() = if (LocalBremDark.current) Color(0xFF52D6A5) else Color(0xFF159B70)
-private val Canvas: Color @Composable get() = if (LocalBremDark.current) Color(0xFF0B1420) else Color(0xFFF4F6F8)
+private val Canvas: Color @Composable get() = if (LocalBremDark.current) Color(0xFF0B1420) else Color(0xFFE9EDF2)
 private val Muted: Color @Composable get() = if (LocalBremDark.current) Color(0xFFA6B4C5) else Color(0xFF687789)
 private val Amber: Color @Composable get() = if (LocalBremDark.current) Color(0xFFF0C36D) else Color(0xFFB7791F)
 private val CardSurface: Color @Composable get() = if (LocalBremDark.current) Color(0xFF142235) else Color.White
@@ -80,7 +80,7 @@ class MainActivity : AppCompatActivity() {
             ) else lightColorScheme(
                 primary = Color(0xFF159B70),
                 onPrimary = CardSurface,
-                background = Color(0xFFF4F6F8),
+                background = Color(0xFFE9EDF2),
                 surface = CardSurface,
                 onSurface = Color(0xFF10243A),
                 onBackground = Color(0xFF10243A)
@@ -154,7 +154,7 @@ fun BremLiteStartScreen(
     var previewNotice by rememberSaveable { mutableStateOf("") }
     val sw = language == "sw"
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFE9EDF2))) {
+    Column(Modifier.fillMaxSize().background(Canvas)) {
         Row(
             Modifier.fillMaxWidth().background(Color(0xFF070F25)).padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,

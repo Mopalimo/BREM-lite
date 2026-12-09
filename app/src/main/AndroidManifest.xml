@@ -20,6 +20,12 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="brem-lite" android:host="invite" />
             </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="brem-lite" android:host="auth" android:path="/callback" />
+            </intent-filter>
         </activity>
     </application>
 </manifest>

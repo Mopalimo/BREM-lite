@@ -41,10 +41,12 @@ private val NoticeSurface: Color @Composable get() = if (LocalBremDark.current) 
 class MainActivity : ComponentActivity() {
     private var darkMode by mutableStateOf(false)
     private var pendingInviteToken by mutableStateOf<String?>(null)
+    private var pendingGoogleCallback by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingInviteToken = extractInviteToken(intent)
+        pendingGoogleCallback = extractGoogleCallback(intent)
         val preferences = getSharedPreferences("brem_lite_preferences", MODE_PRIVATE)
         darkMode = preferences.getBoolean("dark_mode", false)
         setContent {
@@ -73,6 +75,15 @@ class MainActivity : ComponentActivity() {
                             client = cloudClient,
                             inviteToken = pendingInviteToken,
                             onInviteConsumed = { pendingInviteToken = null },
+                            googleCallback = pendingGoogleCallback,
+                            onGoogleCallbackConsumed = { pendingGoogleCallback = null },
+                            onGoogleSignIn = {
+                                runCatching {
+                                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(cloudClient.googleOAuthUrl())))
+                                }.onFailure {
+                                    android.widget.Toast.makeText(this@MainActivity, "Imeshindikana kufungua Google login.", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            },
                             darkMode = useDark,
                             onToggleDarkMode = {
                                 val next = !darkMode
@@ -90,6 +101,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingInviteToken = extractInviteToken(intent)
+        pendingGoogleCallback = extractGoogleCallback(intent)
+    }
+
+    private fun extractGoogleCallback(intent: Intent?): String? {
+        val uri = intent?.data ?: return null
+        return uri.toString().takeIf { uri.scheme == "brem-lite" && uri.host == "auth" && uri.path == "/callback" }
     }
 
     private fun extractInviteToken(intent: Intent?): String? {
@@ -130,7 +147,7 @@ fun BremLiteStartScreen(
                 Image(
                     painter = painterResource(id = R.drawable.brem_logo),
                     contentDescription = if (sw) "Nembo ya BREM Lite" else "BREM Lite logo",
-                    modifier = Modifier.width(88.dp).height(58.dp),
+                    modifier = Modifier.width(112.dp).height(76.dp),
                     contentScale = ContentScale.Fit
                 )
                 Column {

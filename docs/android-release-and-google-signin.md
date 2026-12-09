@@ -29,7 +29,7 @@ The APK is written to `app/build/outputs/apk/release/app-release.apk`. If signin
 
 ## Optional GitHub Actions signed release artifact
 
-After the keystore has been generated and backed up securely, add these repository Actions secrets:
+After the keystore has been generated and backed up securely, add the repository Actions variable `BREM_RELEASE_SIGNING_ENABLED=true`, then add these repository Actions secrets:
 
 - `BREM_RELEASE_KEYSTORE_BASE64` — Base64 encoding of the keystore file.
 - `BREM_RELEASE_STORE_PASSWORD`
